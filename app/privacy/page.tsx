@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   alternates: { canonical: '/privacy' },
 };
 
-const CONTACT_EMAIL = 'rinwahospitality@gmail.com';
+const CONTACT_EMAIL = 'info@rinwahospitality.com';
 const UPDATED = 'October 15, 2026';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

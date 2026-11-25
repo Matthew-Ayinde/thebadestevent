@@ -214,7 +214,7 @@ export async function POST(request: NextRequest) {
 
     const settings: any = await Settings.findOne().select('partnershipEmail').lean();
     const adminEmail =
-      process.env.CAREERS_EMAIL || process.env.ADMIN_EMAIL || settings?.partnershipEmail || 'rinwahospitality@gmail.com';
+      process.env.CAREERS_EMAIL || process.env.ADMIN_EMAIL || settings?.partnershipEmail || 'info@rinwahospitality.com';
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '');
 
     const emailResult = await sendJobApplicationEmails({

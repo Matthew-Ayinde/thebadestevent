@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     identifyVisitor(request, { source: 'talent_circle', email: member.email, name: member.fullName, phone: member.whatsapp });
 
     const settings = await Settings.findOne().select('partnershipEmail').lean<{ partnershipEmail?: string }>();
-    const to = process.env.CAREERS_EMAIL || settings?.partnershipEmail || 'rinwahospitality@gmail.com';
+    const to = process.env.CAREERS_EMAIL || settings?.partnershipEmail || 'info@rinwahospitality.com';
     const emailResult = await sendEmail({
       to,
       subject: `Talent circle · ${member.fullName} (${member.crafts.join(', ')})`,

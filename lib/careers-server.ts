@@ -26,7 +26,7 @@ export const getCareersCopy = cache(async () => {
   return {
     description:
       'RÌNWÁ is a hospitality consultancy and talent advisory for the brands shaping how Africa eats, drinks, gathers and celebrates. We don’t just fill vacancies. We match the people who make experiences unforgettable with the teams who deserve them. Think of us as a bridge to your next move.',
-    contactEmail: process.env.CAREERS_EMAIL || settings?.partnershipEmail || 'rinwahospitality@gmail.com',
+    contactEmail: process.env.CAREERS_EMAIL || settings?.partnershipEmail || 'info@rinwahospitality.com',
   };
 });
 
