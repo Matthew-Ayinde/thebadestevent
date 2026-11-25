@@ -6,7 +6,7 @@ import { connectDB } from '@/lib/mongodb';
 import { EventGuest } from '@/models/EventGuest';
 import { eventPath, eventStatus, formatEventWhen, qrInk } from '@/lib/event-site';
 import { TOKEN_RE, loadEventSite, pageUrl, ticketQrSvg, ticketUrl } from '@/lib/event-site-server';
-import { AccentRule, ContactLine, EventWordmark, VenueAddress, VenueMap } from '@/components/event-site/EventBrand';
+import { AccentRule, ContactLine, EventWordmark, InstagramLink, VenueAddress, VenueMap } from '@/components/event-site/EventBrand';
 import { TicketActions } from '@/components/event-site/TicketActions';
 import { AddToCalendar } from '@/components/event-site/AddToCalendar';
 
@@ -103,7 +103,8 @@ export default async function TicketPage({ params }: Props) {
         </>
       )}
 
-      <footer className="mt-8">
+      <footer className="mt-8 flex flex-col items-center gap-5">
+        <InstagramLink event={event} />
         <ContactLine event={event} />
       </footer>
     </main>

@@ -1,0 +1,35 @@
+# Triggers the event reminder sweep (emails 24h and 2h before each event) every 10 minutes.
+# The endpoint is idempotent, so late, skipped or overlapping runs are harmless.
+#
+# Setup (GitHub → Settings → Secrets and variables → Actions):
+#   secret   CRON_SECRET  — same value as the CRON_SECRET env var on the deployed site
+#   variable SITE_URL     — optional, defaults to https://rinwahospitality.com
+name: Event reminders
+
+on:
+  schedule:
+    # Off the top of the hour, when GitHub's scheduler is least congested.
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: event-reminders
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Send due reminders
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://rinwahospitality.com' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::CRON_SECRET is not set for this repository — skipping. Event reminders will not be sent."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 90 --retry 2 --retry-delay 10 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$SITE_URL/api/cron/event-reminders"

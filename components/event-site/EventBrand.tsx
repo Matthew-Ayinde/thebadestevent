@@ -1,5 +1,5 @@
-import { Navigation } from 'lucide-react';
-import { directionsUrl, mapEmbedUrl, type EventSiteView } from '@/lib/event-site';
+import { ArrowUpRight, Instagram, Navigation } from 'lucide-react';
+import { directionsUrl, instagramUrl, mapEmbedUrl, type EventSiteView } from '@/lib/event-site';
 
 type Brand = Pick<EventSiteView, 'logoUrl' | 'brandName' | 'brandEyebrow' | 'brandWordmark'>;
 
@@ -66,6 +66,33 @@ export function ContactLine({ event }: { event: Pick<EventSiteView, 'contactName
         {event.contactEmail}
       </a>
     </p>
+  );
+}
+
+/** The host's Instagram profile as a pill link; opens in a new tab. Renders nothing when unset. */
+export function InstagramLink({
+  event,
+  className = '',
+}: {
+  event: Pick<EventSiteView, 'instagramHandle' | 'brandName'>;
+  className?: string;
+}) {
+  if (!event.instagramHandle) return null;
+  return (
+    <a
+      href={instagramUrl(event.instagramHandle)}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`Follow ${event.brandName} on Instagram, @${event.instagramHandle} (opens in a new tab)`}
+      className={`group inline-flex items-center gap-2 rounded-full border border-(--hm-line) bg-(--hm-ink)/50 py-2 pl-3 pr-3.5 text-sm text-(--hm-cream) transition hover:border-(--hm-accent)/70 hover:bg-(--hm-navy) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--hm-accent) active:scale-[0.98] ${className}`}
+    >
+      <Instagram className="size-4 text-(--hm-accent)" aria-hidden />
+      <span>@{event.instagramHandle}</span>
+      <ArrowUpRight
+        className="size-3.5 text-(--hm-dim) transition group-hover:-translate-y-px group-hover:translate-x-px group-hover:text-(--hm-accent)"
+        aria-hidden
+      />
+    </a>
   );
 }
 

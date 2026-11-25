@@ -16,15 +16,18 @@ import {
   LEGACY_QR_PREFIXES,
   QR_PREFIX,
   SLUG_RE,
+  daysUntil,
   directionsUrl,
   eventPath,
   formatEventWhen,
   googleCalendarUrl,
+  instagramUrl,
   outlookCalendarUrl,
   qrInk,
   qrPayload,
   themeTokens,
   type EventSiteView,
+  type ReminderKind,
 } from '@/lib/event-site';
 import { escapeHtml } from '@/lib/email';
 import { MEDALLION_EMAIL_LOGO_PNG_BASE64 } from '@/lib/hotel-medallion-email-logo';
@@ -60,8 +63,10 @@ export function toEventView(doc: EventDoc, scannerEnabled = false): EventSiteVie
     dressCode: doc.dressCode ?? '',
     contactName: doc.contactName ?? '',
     contactEmail: doc.contactEmail ?? '',
+    instagramHandle: doc.instagramHandle ?? '',
     rsvpMode: doc.rsvpMode ?? 'builtin',
     rsvpUrl: doc.rsvpUrl ?? '',
+    remindersEnabled: doc.remindersEnabled ?? true,
     codePrefix: doc.codePrefix || 'EV',
     scannerEnabled: scannerEnabled || Boolean(doc.scannerPasscodeHash),
     theme: {
@@ -273,15 +278,38 @@ function absoluteUrl(url: string) {
 
 export type InvitationGuest = { firstName: string; lastName: string; email: string; token: string; code: string };
 
-function reminderLine(event: EventSiteView) {
-  return `A reminder: ${event.title} is today. We look forward to welcoming you.`;
+function startTime(event: EventSiteView) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: event.timezone, hour: 'numeric', minute: '2-digit' }).format(
+    new Date(event.startsAt)
+  );
+}
+
+/** "today" / "tomorrow" / "on Friday", worked out at send time in the venue's time zone. */
+function relativeDay(event: EventSiteView, now: Date) {
+  const d = daysUntil(event, now);
+  if (d <= 0) return 'today';
+  if (d === 1) return 'tomorrow';
+  return `on ${new Intl.DateTimeFormat('en-GB', { timeZone: event.timezone, weekday: 'long' }).format(new Date(event.startsAt))}`;
+}
+
+function reminderLine(event: EventSiteView, kind: ReminderKind, now: Date) {
+  const at = `${relativeDay(event, now)} at ${startTime(event)}`;
+  return kind === '2h'
+    ? `${event.title} begins ${at} — not long now. Have your pass ready at the entrance.`
+    : `A reminder: ${event.title} is ${at}. We look forward to welcoming you.`;
+}
+
+function reminderSubject(event: EventSiteView, kind: ReminderKind, now: Date) {
+  const day = relativeDay(event, now);
+  const lead = kind === '2h' ? 'Starting soon' : day.charAt(0).toUpperCase() + day.slice(1);
+  return `${lead} — ${event.title} at ${startTime(event)}`;
 }
 
 function invitationLine(event: EventSiteView) {
   return event.invitationLine || `You are invited to ${event.title} by ${event.brandName}.`;
 }
 
-function buildInvitationHtml(event: EventSiteView, guest: InvitationGuest, reminder: boolean, logoSrc: string) {
+function buildInvitationHtml(event: EventSiteView, guest: InvitationGuest, headline: string, logoSrc: string) {
   const k = themeTokens(event.theme);
   const name = escapeHtml(`${guest.firstName} ${guest.lastName}`);
   const when = escapeHtml(formatEventWhen(event));
@@ -304,7 +332,7 @@ function buildInvitationHtml(event: EventSiteView, guest: InvitationGuest, remin
         </td></tr>
         <tr><td align="center" style="padding:24px 36px 0;">
           <p style="margin:0 0 6px;font-size:13px;color:${k.mist};font-family:Arial,Helvetica,sans-serif;">Dear ${name},</p>
-          <p style="margin:0;font-size:22px;line-height:1.45;color:${k.cream};">${escapeHtml(reminder ? reminderLine(event) : invitationLine(event))}</p>
+          <p style="margin:0;font-size:22px;line-height:1.45;color:${k.cream};">${escapeHtml(headline)}</p>
         </td></tr>
         <tr><td align="center" style="padding:22px 36px 0;font-family:Arial,Helvetica,sans-serif;">
           <p style="margin:0;font-size:15px;font-weight:bold;letter-spacing:0.06em;color:${k.accent};">${when}</p>
@@ -331,6 +359,7 @@ function buildInvitationHtml(event: EventSiteView, guest: InvitationGuest, remin
         </td></tr>
         <tr><td align="center" style="padding:32px 36px 36px;">
           <div style="height:1px;background:${k.line};margin-bottom:20px;"></div>
+          ${event.instagramHandle ? `<p style="margin:0 0 10px;font-size:12px;line-height:1.7;color:${k.dim};font-family:Arial,Helvetica,sans-serif;">Follow us on Instagram <a href="${escapeHtml(instagramUrl(event.instagramHandle))}" style="color:${k.accent};font-weight:bold;text-decoration:none;">@${escapeHtml(event.instagramHandle)}</a></p>` : ''}
           ${event.contactEmail ? `<p style="margin:0;font-size:12px;line-height:1.7;color:${k.dim};font-family:Arial,Helvetica,sans-serif;">For enquiries, contact ${escapeHtml(event.contactName)} <a href="mailto:${escapeHtml(event.contactEmail)}" style="color:${k.accent};text-decoration:none;">${escapeHtml(event.contactEmail)}</a></p>` : ''}
         </td></tr>
       </table>
@@ -340,11 +369,11 @@ function buildInvitationHtml(event: EventSiteView, guest: InvitationGuest, remin
 </html>`;
 }
 
-function buildInvitationText(event: EventSiteView, guest: InvitationGuest, reminder: boolean) {
+function buildInvitationText(event: EventSiteView, guest: InvitationGuest, headline: string) {
   return [
     `Dear ${guest.firstName} ${guest.lastName},`,
     '',
-    reminder ? reminderLine(event) : invitationLine(event),
+    headline,
     formatEventWhen(event),
     [event.venueName, ...event.venueAddressLines].filter(Boolean).join(', '),
     `Directions: ${directionsUrl(event)}`,
@@ -354,21 +383,31 @@ function buildInvitationText(event: EventSiteView, guest: InvitationGuest, remin
     '',
     'Add to your calendar:',
     ...calendarLinks(event, guest.token).map((c) => `${c.label}: ${c.href}`),
+    ...(event.instagramHandle ? ['', `Follow us on Instagram: @${event.instagramHandle} — ${instagramUrl(event.instagramHandle)}`] : []),
     ...(event.contactEmail ? ['', `For enquiries, contact ${event.contactName} ${event.contactEmail}`.trim()] : []),
   ].join('\n');
 }
 
-/** Sends the invitation (or day-of reminder) to the guest only — never copied to an admin inbox. */
+const emailSender = () => process.env.EVENT_EMAIL_FROM || process.env.MEDALLION_EMAIL_FROM || process.env.RESEND_FROM;
+
+/** Why guest emails can't be sent right now, or `null` when they can. */
+export function guestEmailConfigProblem(): string | null {
+  if (!process.env.RESEND_API_KEY) return 'RESEND_API_KEY is not configured';
+  if (!emailSender()) return 'RESEND_FROM is not configured';
+  return null;
+}
+
+/** Sends the invitation (or a 24h / 2h reminder) to the guest only — never copied to an admin inbox. */
 export async function sendInvitation(
   event: EventSiteView,
   guest: InvitationGuest,
-  options: { reminder?: boolean; scheduledAt?: string } = {}
+  options: { reminder?: ReminderKind; now?: Date; idempotencyKey?: string } = {}
 ): Promise<{ sent: boolean; error?: string }> {
-  const { reminder = false, scheduledAt } = options;
-  const apiKey = process.env.RESEND_API_KEY;
-  const sender = process.env.EVENT_EMAIL_FROM || process.env.MEDALLION_EMAIL_FROM || process.env.RESEND_FROM;
-  if (!apiKey) return { sent: false, error: 'RESEND_API_KEY is not configured' };
-  if (!sender) return { sent: false, error: 'RESEND_FROM is not configured' };
+  const { reminder, now = new Date(), idempotencyKey } = options;
+  const configProblem = guestEmailConfigProblem();
+  if (configProblem) return { sent: false, error: configProblem };
+  const apiKey = process.env.RESEND_API_KEY!;
+  const sender = emailSender()!;
   // Keep the configured (verified) address but show the event's brand as the sender name.
   const address = sender.match(/<([^>]+)>/)?.[1] ?? sender.trim();
   // Quoted so brand names with commas, colons, dots etc. still form a valid From header.
@@ -380,23 +419,26 @@ export async function sendInvitation(
     // The original Medallion logo ships embedded so it shows even when mail clients block remote images.
     const embedLogo = event.logoUrl === LEGACY_MEDALLION_LOGO;
     const logoSrc = embedLogo ? 'cid:event-logo' : event.logoUrl ? absoluteUrl(event.logoUrl) : '';
-    const { error } = await new Resend(apiKey).emails.send({
-      from,
-      to: guest.email,
-      ...(event.contactEmail ? { replyTo: event.contactEmail } : {}),
-      subject: reminder
-        ? `Today — ${event.title}, ${formatEventWhen(event).split(' · ')[1] ?? ''}`.trim()
-        : `Your invitation — ${event.title}, ${formatEventWhen(event).split(' · ')[0]}`,
-      html: buildInvitationHtml(event, guest, reminder, logoSrc),
-      text: buildInvitationText(event, guest, reminder),
-      scheduledAt,
-      attachments: [
-        { filename: `${event.slug}-${guest.code}.png`, content: qr, contentId: 'event-qr' },
-        ...(embedLogo
-          ? [{ filename: 'logo.png', content: Buffer.from(MEDALLION_EMAIL_LOGO_PNG_BASE64, 'base64'), contentId: 'event-logo' }]
-          : []),
-      ],
-    });
+    const headline = reminder ? reminderLine(event, reminder, now) : invitationLine(event);
+    const { error } = await new Resend(apiKey).emails.send(
+      {
+        from,
+        to: guest.email,
+        ...(event.contactEmail ? { replyTo: event.contactEmail } : {}),
+        subject: reminder
+          ? reminderSubject(event, reminder, now)
+          : `Your invitation — ${event.title}, ${formatEventWhen(event).split(' · ')[0]}`,
+        html: buildInvitationHtml(event, guest, headline, logoSrc),
+        text: buildInvitationText(event, guest, headline),
+        attachments: [
+          { filename: `${event.slug}-${guest.code}.png`, content: qr, contentId: 'event-qr' },
+          ...(embedLogo
+            ? [{ filename: 'logo.png', content: Buffer.from(MEDALLION_EMAIL_LOGO_PNG_BASE64, 'base64'), contentId: 'event-logo' }]
+            : []),
+        ],
+      },
+      idempotencyKey ? { idempotencyKey } : undefined
+    );
     if (error) return { sent: false, error: error.message };
     return { sent: true };
   } catch (err) {

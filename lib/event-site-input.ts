@@ -5,6 +5,7 @@ import {
   HEX_RE,
   RSVP_MODES,
   isValidTimezone,
+  parseInstagramHandle,
   slugProblem,
   zonedLocalToDate,
 } from '@/lib/event-site';
@@ -59,8 +60,21 @@ export const EventSiteInput = z
       .max(200)
       .default('')
       .refine((v) => v === '' || z.string().email().safeParse(v).success, 'Contact email is not valid'),
+    instagramHandle: z
+      .string()
+      .max(300)
+      .default('')
+      .transform((v, ctx) => {
+        const handle = parseInstagramHandle(v);
+        if (handle === null) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Instagram must be a handle like @hotelmedallionlux or a link to the profile' });
+          return z.NEVER;
+        }
+        return handle;
+      }),
     rsvpMode: z.enum(RSVP_MODES),
     rsvpUrl: link('RSVP link'),
+    remindersEnabled: z.boolean().default(true),
     codePrefix: z
       .string()
       .trim()

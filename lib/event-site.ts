@@ -58,8 +58,10 @@ export type EventSiteView = {
   dressCode: string;
   contactName: string;
   contactEmail: string;
+  instagramHandle: string; // bare handle, no "@"; '' when unset
   rsvpMode: RsvpMode;
   rsvpUrl: string;
+  remindersEnabled: boolean;
   codePrefix: string;
   scannerEnabled: boolean;
   theme: EventTheme;
@@ -241,6 +243,65 @@ export function mapEmbedUrl(e: Pick<EventSiteView, 'mapsQuery' | 'venueName' | '
 
 export function venueOneLine(e: Pick<EventSiteView, 'venueName' | 'venueAddressLines'>) {
   return [e.venueName, ...e.venueAddressLines].filter(Boolean).join(', ');
+}
+
+// ─── Instagram ───────────────────────────────────────────────────────────────
+
+// Instagram usernames: 1–30 letters, digits, periods and underscores.
+const INSTAGRAM_HANDLE_RE = /^[A-Za-z0-9._]{1,30}$/;
+// Paths on instagram.com that are not profiles.
+const INSTAGRAM_NON_PROFILE = new Set(['p', 'reel', 'reels', 'stories', 'explore', 'tv', 'accounts', 'direct', 'about', 'legal', 'developer']);
+
+/**
+ * Accepts `@handle`, `handle`, or a profile URL (`instagram.com/handle/?igsh=…`) and returns the bare
+ * handle, `''` for blank input, or `null` when it isn't a valid Instagram profile.
+ */
+export function parseInstagramHandle(input: string): string | null {
+  let value = input.trim();
+  if (!value) return '';
+  const url = value.match(/^(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\/([^/?#]+)/i);
+  if (url) {
+    if (INSTAGRAM_NON_PROFILE.has(url[1].toLowerCase())) return null;
+    value = url[1];
+  } else if (/[/:]/.test(value)) {
+    return null;
+  }
+  value = value.replace(/^@/, '');
+  if (!INSTAGRAM_HANDLE_RE.test(value) || value.startsWith('.') || value.endsWith('.') || value.includes('..')) return null;
+  return value.toLowerCase();
+}
+
+export function instagramUrl(handle: string) {
+  return `https://www.instagram.com/${encodeURIComponent(handle)}/`;
+}
+
+// ─── Reminders ───────────────────────────────────────────────────────────────
+
+export const REMINDER_KINDS = ['24h', '2h'] as const;
+export type ReminderKind = (typeof REMINDER_KINDS)[number];
+
+const HOUR = 3_600_000;
+
+/**
+ * When each reminder goes out, relative to the start. `lateBy` bounds how overdue a send may be
+ * (if the scheduler was down): past it, the reminder is dropped rather than arriving stale — e.g. a
+ * "24 hours before" email landing minutes before the 2-hour one.
+ */
+export const REMINDER_SCHEDULE: Record<ReminderKind, { lead: number; lateBy: number; label: string }> = {
+  '24h': { lead: 24 * HOUR, lateBy: 6 * HOUR, label: '24 hours before' },
+  '2h': { lead: 2 * HOUR, lateBy: 2 * HOUR, label: '2 hours before' },
+};
+
+export function reminderSendAt(e: Pick<EventSiteView, 'startsAt'>, kind: ReminderKind) {
+  return new Date(new Date(e.startsAt).getTime() - REMINDER_SCHEDULE[kind].lead);
+}
+
+/** Whether `kind` should be going out right now: its send time has passed but it isn't stale. */
+export function reminderIsDue(e: Pick<EventSiteView, 'startsAt'>, kind: ReminderKind, now: Date = new Date()) {
+  const sendAt = reminderSendAt(e, kind).getTime();
+  const start = new Date(e.startsAt).getTime();
+  const t = now.getTime();
+  return t >= sendAt && t < Math.min(start, sendAt + REMINDER_SCHEDULE[kind].lateBy);
 }
 
 // ─── QR payloads ─────────────────────────────────────────────────────────────

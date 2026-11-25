@@ -8,6 +8,7 @@ import { EventSite } from '@/models/EventSite';
 import { EventGuest } from '@/models/EventGuest';
 import { EventSiteInput } from '@/lib/event-site-input';
 import { isAdminSession, toEventView } from '@/lib/event-site-server';
+import { getReminderStatus } from '@/lib/event-reminders';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,8 +38,12 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   await connectDB();
   const doc = await EventSite.findById(g.id).select('+scannerPasscodeHash').lean();
   if (!doc) return NextResponse.json({ error: 'Event page not found' }, { status: 404 });
-  const registered = await EventGuest.countDocuments({ eventId: g.id });
-  return NextResponse.json({ ...toEventView(doc), registered });
+  const event = toEventView(doc);
+  const [registered, reminders] = await Promise.all([
+    EventGuest.countDocuments({ eventId: g.id }),
+    event.rsvpMode === 'builtin' ? getReminderStatus(event) : Promise.resolve([]),
+  ]);
+  return NextResponse.json({ ...event, registered, reminders });
 }
 
 export async function PUT(request: NextRequest, { params }: Ctx) {
@@ -72,7 +77,10 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     if (!doc) return NextResponse.json({ error: 'Event page not found' }, { status: 404 });
 
     await deleteUnreferencedImages([previous.logoUrl, previous.coverImageUrl]);
-    return NextResponse.json(toEventView(doc));
+    const event = toEventView(doc);
+    // Re-read so the editor reflects a moved start time (reminders are tracked per start time).
+    const reminders = event.rsvpMode === 'builtin' ? await getReminderStatus(event) : [];
+    return NextResponse.json({ ...event, reminders });
   } catch (error) {
     if (error instanceof z.ZodError) return NextResponse.json({ error: error.errors[0].message }, { status: 400 });
     if ((error as { code?: number }).code === 11000) {

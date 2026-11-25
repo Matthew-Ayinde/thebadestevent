@@ -27,8 +27,10 @@ export interface IEventSite extends Document {
   dressCode: string;
   contactName: string;
   contactEmail: string;
+  instagramHandle: string;
   rsvpMode: RsvpMode;
   rsvpUrl: string;
+  remindersEnabled: boolean;
   codePrefix: string;
   scannerPasscodeHash: string | null;
   theme: {
@@ -84,8 +86,12 @@ const EventSiteSchema = new Schema<IEventSite>(
     dressCode: { type: String, default: '', trim: true },
     contactName: { type: String, default: '', trim: true },
     contactEmail: { type: String, default: '', trim: true, lowercase: true },
+    // Bare handle without "@"; rendered as a link to instagram.com/<handle>.
+    instagramHandle: { type: String, default: '', trim: true },
     rsvpMode: { type: String, enum: RSVP_MODES, default: 'builtin' },
     rsvpUrl: { type: String, default: '' },
+    // Automatic guest emails 24h and 2h before the start (see lib/event-reminders.ts).
+    remindersEnabled: { type: Boolean, default: true },
     codePrefix: { type: String, default: 'EV', uppercase: true, trim: true },
     // bcrypt hash of the door-staff passcode; never sent to the browser.
     scannerPasscodeHash: { type: String, default: null, select: false },
@@ -95,6 +101,8 @@ const EventSiteSchema = new Schema<IEventSite>(
 );
 
 EventSiteSchema.index({ brandName: 1, isPublished: 1, startsAt: 1 });
+// The reminder sweep: built-in RSVP events starting soon.
+EventSiteSchema.index({ rsvpMode: 1, startsAt: 1 });
 
 export const EventSite: Model<IEventSite> =
   (mongoose.models.EventSite as Model<IEventSite>) || mongoose.model<IEventSite>('EventSite', EventSiteSchema);

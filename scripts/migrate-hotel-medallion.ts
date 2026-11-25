@@ -29,6 +29,7 @@ const BRAND = {
   mapsQuery: 'Hotel Medallion, Plot 61 Babatunde Anjous Avenue, Lekki Phase 1, Lagos, Nigeria',
   contactName: 'RINWA',
   contactEmail: 'info@rinwahospitality.com',
+  instagramHandle: 'hotelmedallionlux',
   codePrefix: 'HM',
   theme: DEFAULT_THEME,
 };

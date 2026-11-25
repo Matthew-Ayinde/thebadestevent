@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
-import { AlertTriangle, ArrowLeft, CalendarDays, ExternalLink, Loader2, MapPin, ScanLine } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, BellRing, CalendarDays, ExternalLink, Instagram, Loader2, MapPin, ScanLine } from 'lucide-react';
 import AdminInput from '@/components/admin/AdminInput';
 import ImageUploader from '@/components/admin/ImageUploader';
 import LoadingSpinner from '@/components/admin/LoadingSpinner';
@@ -19,14 +19,21 @@ import {
   contrastRatio,
   dateToZonedLocal,
   formatEventWhen,
+  instagramUrl,
+  parseInstagramHandle,
+  reminderIsDue,
   slugProblem,
   slugify,
   themeStyle,
   zonedLocalToDate,
   type EventSiteView,
   type EventTheme,
+  type ReminderKind,
   type RsvpMode,
 } from '@/lib/event-site';
+
+type ReminderStatus = { kind: ReminderKind; label: string; sendAt: string; sent: number; failed: number };
+type Loaded = EventSiteView & { registered?: number; reminders?: ReminderStatus[] };
 
 type Form = {
   slug: string;
@@ -52,8 +59,10 @@ type Form = {
   dressCode: string;
   contactName: string;
   contactEmail: string;
+  instagramHandle: string;
   rsvpMode: RsvpMode;
   rsvpUrl: string;
+  remindersEnabled: boolean;
   codePrefix: string;
   scannerPasscode: string;
   clearScannerPasscode: boolean;
@@ -84,8 +93,10 @@ const EMPTY: Form = {
   dressCode: '',
   contactName: 'RINWA',
   contactEmail: 'info@rinwahospitality.com',
+  instagramHandle: '',
   rsvpMode: 'builtin',
   rsvpUrl: '',
+  remindersEnabled: true,
   codePrefix: 'EV',
   scannerPasscode: '',
   clearScannerPasscode: false,
@@ -118,8 +129,10 @@ function toForm(e: EventSiteView): Form {
     dressCode: e.dressCode,
     contactName: e.contactName,
     contactEmail: e.contactEmail,
+    instagramHandle: e.instagramHandle ? `@${e.instagramHandle}` : '',
     rsvpMode: e.rsvpMode,
     rsvpUrl: e.rsvpUrl,
+    remindersEnabled: e.remindersEnabled,
     codePrefix: e.codePrefix,
     theme: e.theme,
   };
@@ -197,10 +210,68 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
   );
 }
 
+function ReminderSettings({
+  enabled,
+  onChange,
+  status,
+  startsAt,
+  timezone,
+  startsChanged,
+}: {
+  enabled: boolean;
+  onChange: (v: boolean) => void;
+  status?: ReminderStatus[];
+  startsAt?: string;
+  timezone: string;
+  startsChanged: boolean;
+}) {
+  const now = new Date();
+  const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  return (
+    <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+      <label className="flex items-start gap-3 text-sm text-white/85">
+        <input type="checkbox" checked={enabled} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 size-4 accent-teal-300" />
+        <span>
+          <span className="flex items-center gap-1.5 font-medium"><BellRing size={14} className="text-teal-300/80" /> Email reminders</span>
+          <span className="mt-0.5 block text-xs text-white/45">
+            Every guest gets their pass again 24 hours and 2 hours before the start. Guests who RSVP after a reminder’s send time skip it — their invitation just arrived. Moving the event re-schedules them.
+          </span>
+        </span>
+      </label>
+      {enabled && startsAt && status && status.length > 0 && (
+        <ul className="mt-3 space-y-1.5 border-t border-white/10 pt-3 text-xs text-white/55">
+          {status.map((r) => {
+            const sent = `Sent to ${r.sent} guest${r.sent === 1 ? '' : 's'}`;
+            const text = startsChanged
+              ? 'Recalculated when you save'
+              : reminderIsDue({ startsAt: startsAt! }, r.kind, now)
+                ? `Sending now${r.sent ? ` · ${sent.toLowerCase()}` : ''}`
+                : new Date(r.sendAt) > now
+                  ? `Sends ${fmt.format(new Date(r.sendAt))}`
+                  : r.sent > 0
+                    ? sent
+                    : 'Window closed — none sent';
+            return (
+              <li key={r.kind} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span className="text-white/75">{r.label}</span>
+                <span>
+                  {text}
+                  {!startsChanged && r.failed > 0 && <span className="ml-2 text-amber-300">{r.failed} failed</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** A compact, live rendering of the public page using the current theme. */
 function Preview({ form }: { form: Form }) {
   const themeOk = Object.values(form.theme).every((v) => typeof v !== 'string' || !v.startsWith('#') || HEX_RE.test(v));
   const theme = themeOk ? form.theme : DEFAULT_THEME;
+  const instagram = parseInstagramHandle(form.instagramHandle);
   const when = useMemo(() => {
     if (!form.startsAt || !form.endsAt) return 'Date and time';
     try {
@@ -242,8 +313,13 @@ function Preview({ form }: { form: Form }) {
             <MapPin className="size-3.5 text-(--hm-accent)" aria-hidden /> {form.venueName}
           </p>
         )}
+        {instagram && (
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-(--hm-line) px-3 py-1 text-[0.7rem] text-(--hm-cream)">
+            <Instagram className="size-3.5 text-(--hm-accent)" aria-hidden /> @{instagram}
+          </p>
+        )}
         <div className="mt-5 rounded-2xl border border-(--hm-line) bg-(--hm-navy)/70 p-4 text-left">
-          <p className="font-serif text-lg text-(--hm-cream)">Reserve your place</p>
+          <p className="font-serif text-lg text-(--hm-cream)">Reserve your spot</p>
           <div className="mt-3 h-9 rounded-lg border border-(--hm-line) bg-(--hm-ink)/70" />
           <div className="mt-3 rounded-full bg-(--hm-accent) py-2 text-center text-xs font-semibold uppercase tracking-[0.18em] text-(--hm-on-accent)">RSVP</div>
           <p className="mt-2 text-[0.65rem] text-(--hm-dim)">Muted helper text looks like this.</p>
@@ -257,7 +333,7 @@ export default function EventSiteEditor({ id, fromId }: { id: string | 'new'; fr
   const router = useRouter();
   const isNew = id === 'new';
   const [form, setForm] = useState<Form | null>(isNew && !fromId ? EMPTY : null);
-  const [loaded, setLoaded] = useState<(EventSiteView & { registered?: number }) | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [slugTouched, setSlugTouched] = useState(!isNew);
   const [saving, setSaving] = useState(false);
 
@@ -288,6 +364,8 @@ export default function EventSiteEditor({ id, fromId }: { id: string | 'new'; fr
     setForm((f) => (f ? { ...f, theme: { ...f.theme, [key]: value } } : f));
 
   const slugError = form.slug ? slugProblem(form.slug) : null;
+  const instagramHandle = parseInstagramHandle(form.instagramHandle);
+  const instagramError = instagramHandle === null ? 'Enter a handle like @hotelmedallionlux, or paste the profile link' : undefined;
   const slugLocked = !isNew && (loaded?.registered ?? 0) > 0;
   const colorsValid = [form.theme.background, form.theme.surface, form.theme.text, form.theme.muted].every((c) => HEX_RE.test(c));
   const textContrast = colorsValid ? Math.min(contrastRatio(form.theme.text, form.theme.background), contrastRatio(form.theme.text, form.theme.surface)) : 21;
@@ -298,6 +376,7 @@ export default function EventSiteEditor({ id, fromId }: { id: string | 'new'; fr
     if (!form) return;
     if (!form.slug || slugError) return toast.error(slugError || 'Choose a page URL');
     if (!form.startsAt || !form.endsAt) return toast.error('Add the start and end time');
+    if (instagramError) return toast.error(instagramError);
     setSaving(true);
     try {
       const res = await fetch(isNew ? '/api/event-pages' : `/api/event-pages/${id}`, {
@@ -396,6 +475,38 @@ export default function EventSiteEditor({ id, fromId }: { id: string | 'new'; fr
             {form.logoUrl && (
               <button type="button" onClick={() => set('logoUrl', '')} className="text-xs text-red-300 hover:underline">Remove logo</button>
             )}
+            <div>
+              <AdminInput
+                label="Instagram (optional)"
+                name="instagramHandle"
+                value={form.instagramHandle}
+                maxLength={300}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="@hotelmedallionlux or https://www.instagram.com/hotelmedallionlux/"
+                error={instagramError}
+                onChange={(e) => set('instagramHandle', e.target.value)}
+                onBlur={() => {
+                  // Tidy a pasted profile link into the handle guests will see.
+                  if (instagramHandle) set('instagramHandle', `@${instagramHandle}`);
+                }}
+              />
+              {!instagramError && (
+                <p className={hintClass}>
+                  {instagramHandle ? (
+                    <>
+                      Guests see <span className="text-white/60">@{instagramHandle}</span> on the page and in emails — it opens{' '}
+                      <a href={instagramUrl(instagramHandle)} target="_blank" rel="noopener noreferrer" className="text-teal-300/80 underline-offset-2 hover:underline">
+                        instagram.com/{instagramHandle}
+                      </a>{' '}
+                      in a new tab.
+                    </>
+                  ) : (
+                    'Adds a “Follow on Instagram” link to the page and guest emails. Paste a handle or the profile link.'
+                  )}
+                </p>
+              )}
+            </div>
           </Section>
 
           <Section title="Event copy">
@@ -508,6 +619,16 @@ export default function EventSiteEditor({ id, fromId }: { id: string | 'new'; fr
                   )}
                 </div>
               </div>
+            )}
+            {form.rsvpMode === 'builtin' && (
+              <ReminderSettings
+                enabled={form.remindersEnabled}
+                onChange={(v) => set('remindersEnabled', v)}
+                status={loaded?.reminders}
+                startsAt={loaded?.startsAt}
+                timezone={form.timezone}
+                startsChanged={Boolean(loaded) && form.startsAt !== dateToZonedLocal(loaded!.startsAt, loaded!.timezone)}
+              />
             )}
             <div className="grid gap-4 sm:grid-cols-2">
               <AdminInput label="Enquiries contact name" name="contactName" value={form.contactName} maxLength={80} onChange={(e) => set('contactName', e.target.value)} />

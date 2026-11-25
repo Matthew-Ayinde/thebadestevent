@@ -10,7 +10,7 @@ import {
   type EventSiteView,
 } from '@/lib/event-site';
 import { getAttendance, getEventSite, getMoreFromBrand, pageUrl } from '@/lib/event-site-server';
-import { AccentRule, ContactLine, EventWordmark, VenueAddress, VenueMap } from '@/components/event-site/EventBrand';
+import { AccentRule, ContactLine, EventWordmark, InstagramLink, VenueAddress, VenueMap } from '@/components/event-site/EventBrand';
 import { EventStatusChip, PastEvents, UpcomingEvents } from '@/components/event-site/EventLists';
 import { AddToCalendar } from '@/components/event-site/AddToCalendar';
 import { RsvpForm } from '@/components/event-site/RsvpForm';
@@ -95,6 +95,7 @@ function EventUpcoming({
             </div>
           )}
         </dl>
+        <InstagramLink event={event} className="mt-6" />
       </header>
 
       {event.coverImageUrl && (
@@ -111,9 +112,10 @@ function EventUpcoming({
           aria-labelledby="rsvp-heading"
           className="mt-10 rounded-3xl border border-(--hm-line) bg-(--hm-navy)/70 p-6 shadow-[0_30px_80px_rgba(2,6,20,0.35)] backdrop-blur-sm sm:p-8"
         >
-          <h2 id="rsvp-heading" className="font-serif text-2xl text-(--hm-cream)">Reserve your place</h2>
+          <h2 id="rsvp-heading" className="font-serif text-2xl text-(--hm-cream)">Reserve your spot</h2>
           <p className="mt-1.5 text-sm text-(--hm-dim)">
-            Your personal QR pass will appear on the next screen and be emailed to you.
+            Your personal QR pass will appear on the next screen and be emailed to you
+            {event.remindersEnabled ? ', with reminders 24 hours and 2 hours before we begin.' : '.'}
           </p>
           <RsvpForm slug={event.slug} />
         </section>
@@ -125,7 +127,7 @@ function EventUpcoming({
           {...(event.rsvpUrl.startsWith('mailto:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
           className="mt-10 flex items-center justify-center gap-2 rounded-full bg-(--hm-accent) px-6 py-4 text-sm font-semibold uppercase tracking-[0.16em] text-(--hm-on-accent) transition hover:bg-(--hm-accent-soft) active:scale-[0.98]"
         >
-          Reserve your place
+          Reserve your spot
           <ArrowUpRight className="size-4" aria-hidden />
         </a>
       )}
@@ -194,6 +196,7 @@ function EventConcluded({
             </p>
           )}
         </div>
+        <InstagramLink event={event} className="mt-6" />
       </header>
 
       {/* The keepsake: a spent ticket stub with a "concluded" stamp. */}
