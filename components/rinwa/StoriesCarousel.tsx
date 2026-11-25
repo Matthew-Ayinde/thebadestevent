@@ -163,7 +163,7 @@ function StoryPrint({ story }: { story: PublicStory }) {
           )}
         </div>
         <p className="absolute bottom-3.5 left-4 right-16 truncate font-serif text-lg" style={{ fontFamily: "var(--font-serif)", color: "#2b3a3a" }}>
-          {story.movedFrom} → Home{story.yearReturned ? `, ${story.yearReturned}` : ""}
+          {story.movedFrom} → {story.movedTo || "Home"}{story.yearReturned ? `, ${story.yearReturned}` : ""}
         </p>
       </div>
       <RinwaStamp
@@ -183,22 +183,22 @@ function StoryWords({ story, expanded, onToggle }: { story: PublicStory; expande
         <span className="min-w-0 [overflow-wrap:anywhere]">From {story.movedFrom} · {story.yearReturned ? `Home since ${story.yearReturned}` : "Still abroad"}</span>
       </p>
 
-      {story.landingThoughts && (
+      {story.quote && (
         <blockquote className="mb-6">
           <Quote size={22} className="mb-2 opacity-40" style={{ color: ACCENT }} />
           <p
             className="font-serif text-[clamp(1.45rem,3.2vw,2.1rem)] leading-[1.15] tracking-tight text-white [overflow-wrap:anywhere]"
             style={{ fontFamily: "var(--font-serif)" }}
           >
-            {story.landingThoughts}
+            {story.quote}
           </p>
-          <p className="mt-2 text-[0.68rem] uppercase tracking-[0.26em] text-white/35">On the moment they landed</p>
+          {story.quoteLabel && <p className="mt-2 text-[0.68rem] uppercase tracking-[0.26em] text-white/35">{story.quoteLabel}</p>}
         </blockquote>
       )}
 
       <p
-        className={`whitespace-pre-line leading-relaxed text-white/65 [overflow-wrap:anywhere] ${story.landingThoughts ? "text-[0.95rem]" : "font-serif text-xl text-white/85"} ${expanded ? "" : "line-clamp-6"}`}
-        style={story.landingThoughts ? undefined : { fontFamily: "var(--font-serif)" }}
+        className={`whitespace-pre-line leading-relaxed text-white/65 [overflow-wrap:anywhere] ${story.quote ? "text-[0.95rem]" : "font-serif text-xl text-white/85"} ${expanded ? "" : "line-clamp-6"}`}
+        style={story.quote ? undefined : { fontFamily: "var(--font-serif)" }}
       >
         {story.story}
       </p>

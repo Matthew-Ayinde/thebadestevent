@@ -191,9 +191,12 @@ export function ScoreScale({
 // hairline divider between them (pass `last` to omit it on the final block),
 // keeping the same flat, undecorated language as the rest of the system.
 export function QuestionBlock({
-  index, prompt, desc, last, children,
+  index, prompt, desc, last, req, children,
 }: {
-  index: number; prompt: string; desc?: string; last?: boolean; children: React.ReactNode;
+  index: number; prompt: string; desc?: string; last?: boolean;
+  /** Marks the question as required with an accent asterisk. */
+  req?: boolean;
+  children: React.ReactNode;
 }) {
   return (
     <div className={last ? "" : "mb-7 pb-7 border-b border-[var(--q-line,rgba(255,255,255,0.1))]"}>
@@ -202,7 +205,10 @@ export function QuestionBlock({
           {String(index).padStart(2, "0")}
         </span>
         <div className="min-w-0">
-          <p className="text-[0.98rem] sm:text-[1.05rem] font-medium text-[var(--q-text,#fff)] leading-snug">{prompt}</p>
+          <p className="text-[0.98rem] sm:text-[1.05rem] font-medium text-[var(--q-text,#fff)] leading-snug">
+            {prompt}
+            {req && <span className="ml-1" style={{ color: "var(--accent)" }} aria-label="required">*</span>}
+          </p>
           {desc && <p className="mt-1.5 text-[0.82rem] text-[var(--q-muted,rgba(255,255,255,0.45))] leading-relaxed">{desc}</p>}
         </div>
       </div>

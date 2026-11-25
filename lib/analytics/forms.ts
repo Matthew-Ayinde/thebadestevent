@@ -32,10 +32,10 @@ export const FORMS: Record<FormId, FormConfig> = {
   },
   feedback: {
     id: 'feedback',
-    label: 'Came Home stories',
+    label: 'ILÉ WA stories',
     path: '/ilewa',
     previousPaths: ['/feedback'],
-    steps: ['About you', 'Your story', 'Looking back'],
+    steps: ['About you', 'Your journey', 'Your story', 'Photos & next steps'],
   },
 };
 

@@ -21,7 +21,7 @@ export async function GET() {
       settings = await Settings.create({
         partnershipEmail: process.env.ADMIN_EMAIL || 'rinwahospitality@gmail.com',
         tagline: 'Come here, you\'ve arrived home',
-        siteUrl: 'https://rinwa.com',
+        siteUrl: 'https://rinwahospitality.com',
       });
     }
 

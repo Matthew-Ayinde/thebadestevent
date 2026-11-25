@@ -15,7 +15,7 @@ const SettingsSchema = new Schema<ISettings>(
   {
     partnershipEmail: {
       type: String,
-      default: 'rinwahospitality@gmail.com',
+      default: 'info@rinwahospitality.com',
     },
     tagline: {
       type: String,
@@ -23,7 +23,7 @@ const SettingsSchema = new Schema<ISettings>(
     },
     siteUrl: {
       type: String,
-      default: 'https://rinwa.com',
+      default: 'https://rinwahospitality.com',
     },
     analyticsId: {
       type: String,

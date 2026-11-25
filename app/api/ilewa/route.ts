@@ -1,7 +1,18 @@
 import { v2 as cloudinary } from 'cloudinary';
 import { connectDB } from '@/lib/mongodb';
 import { CLOUDINARY_ROOT_FOLDER, deleteCloudinaryAssets } from '@/lib/cloudinary';
-import { CREDIT_OPTIONS, HomecomingStory, STAGE_OPTIONS, WALL_SIZE } from '@/models/HomecomingStory';
+import {
+  AGE_OPTIONS,
+  CONVERSATION_OPTIONS,
+  CREDIT_OPTIONS,
+  FOUNDING_FILTER,
+  HEARD_FROM_OPTIONS,
+  HomecomingStory,
+  MOVED_WITH_OPTIONS,
+  PLANNED_OPTIONS,
+  WALL_SIZE,
+} from '@/models/HomecomingStory';
+import { revalidatePath } from 'next/cache';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/auth';
 import { NextRequest, NextResponse } from 'next/server';
@@ -18,64 +29,76 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
-// The browser shrinks photos before sending, so anything near this is unusual.
+// The browser shrinks photos before sending; the request as a whole has to
+// stay under the host's ~4.5 MB body limit.
 const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
+const MAX_TOTAL_PHOTO_BYTES = 4.2 * 1024 * 1024;
+const MAX_PHOTOS = 3;
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 const optionalText = (max: number) =>
   z.string().trim().max(max, `Please keep this under ${max} characters`).optional().transform(v => v || undefined);
 
-const handle = optionalText(80).transform(v => v?.replace(/^@+/, '') || undefined);
+const requiredText = (max: number, message: string) =>
+  z.string({ required_error: message }).trim().min(1, message).max(max, `Please keep this under ${max} characters`);
+
+const optionalChoice = <T extends readonly [string, ...string[]]>(options: T) =>
+  z.union([z.enum(options), z.literal('')]).optional().transform(v => v || undefined);
+
+const mustTick = (message: string) => z.literal(true, { errorMap: () => ({ message }) });
+
+const THIS_YEAR = new Date().getFullYear();
 
 const Schema = z
   .object({
-    stage: z.enum(STAGE_OPTIONS, {
-      errorMap: () => ({ message: 'Please let us know where you are right now' }),
-    }),
+    name: requiredText(120, 'Please enter your full name'),
+    email: z.string().trim().email('Please enter a valid email address').max(200),
+    whatsapp: optionalText(40),
+    instagram: optionalText(80).transform(v => v?.replace(/^@+/, '') || undefined),
     creditAs: z.enum(CREDIT_OPTIONS, {
       errorMap: () => ({ message: 'Please choose how you would like to be credited' }),
     }),
-    name: optionalText(80),
-    movedFrom: z.string().trim().min(1, 'Please tell us where you moved back from').max(120),
-    story: z.string().trim().min(20, 'Please share a little more of your story').max(4000),
-    yearReturned: z.coerce
-      .number()
-      .int()
-      .min(1960, 'Please choose the year you returned')
-      .max(new Date().getFullYear(), 'Please choose the year you returned')
-      .optional(),
-    instagram: handle,
-    tiktok: handle,
-    twitter: handle,
-    linkedin: handle,
-    wantsTag: z.boolean().optional().default(false),
-    wishedHelpWith: optionalText(2000),
-    wishPrepared: optionalText(2000),
-    landingThoughts: optionalText(2000),
-    contentConsent: z.boolean({ required_error: 'Please let us know if we can share your story' }),
+    ageRange: optionalChoice(AGE_OPTIONS),
+    work: optionalText(200),
+
+    movedFrom: requiredText(160, 'Please tell us where you lived before moving back'),
+    yearsAbroad: requiredText(60, 'Please tell us how many years you lived abroad'),
+    movedTo: requiredText(160, 'Please tell us where you moved back to'),
+    monthReturned: z.coerce.number({ invalid_type_error: 'Please choose the month you moved back' })
+      .int().min(1, 'Please choose the month you moved back').max(12, 'Please choose the month you moved back'),
+    yearReturned: z.coerce.number({ invalid_type_error: 'Please choose the year you moved back' })
+      .int().min(1960, 'Please choose the year you moved back').max(THIS_YEAR, 'Please choose the year you moved back'),
+    movedWith: optionalChoice(MOVED_WITH_OPTIONS),
+    planned: optionalChoice(PLANNED_OPTIONS),
+
+    whyHome: requiredText(4000, 'Please tell us what made you decide to come home'),
+    planning: optionalText(4000),
+    surprised: requiredText(4000, 'Please tell us what surprised you most in your first three months'),
+    cost: optionalText(4000),
+    hardestAdjustment: optionalText(4000),
+    ordinaryDay: optionalText(4000),
+    miss: optionalText(4000),
+    whyStayed: requiredText(4000, 'Please tell us what made you stay'),
+    wishToldBefore: requiredText(300, 'Please share one thing you wish someone had told you'),
+    advice: optionalText(1000),
+
+    conversation: z.enum(CONVERSATION_OPTIONS, {
+      errorMap: () => ({ message: 'Please let us know if you are open to a short conversation' }),
+    }),
+    wantsUpdates: z.boolean().optional().default(false),
+    heardFrom: optionalChoice(HEARD_FROM_OPTIONS),
+
+    consentTrue: mustTick('Please confirm this story is your own'),
+    consentPublish: mustTick('Please give permission to edit and publish your story'),
+    consentRemoval: mustTick('Please confirm you understand how to have your entry removed'),
+    consentContact: mustTick('Please agree that we can contact you about your submission'),
   })
   .superRefine((d, ctx) => {
-    if (d.stage !== 'Incoming' && d.yearReturned === undefined) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['yearReturned'], message: 'Please choose the year you returned' });
+    const now = new Date();
+    if (d.yearReturned === now.getFullYear() && d.monthReturned > now.getMonth() + 1) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['monthReturned'], message: 'Please choose a month that has already passed' });
     }
-    if (d.creditAs !== 'Anonymous' && !d.name) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['name'],
-        message: d.creditAs === 'Nickname' ? 'Please enter your nickname' : 'Please enter your full name',
-      });
-    }
-    if (d.wantsTag && !d.instagram && !d.tiktok && !d.twitter && !d.linkedin) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['wantsTag'], message: 'Add a handle so we know where to tag you' });
-    }
-  })
-  .transform(d => ({
-    ...d,
-    name: d.creditAs === 'Anonymous' ? undefined : d.name,
-    yearReturned: d.stage === 'Incoming' ? undefined : d.yearReturned,
-    // Tagging an anonymous storyteller would reveal who they are.
-    wantsTag: d.creditAs !== 'Anonymous' && d.wantsTag,
-  }));
+  });
 
 function uploadPhoto(file: File): Promise<string> {
   return file.arrayBuffer().then(
@@ -97,6 +120,10 @@ function uploadPhoto(file: File): Promise<string> {
   );
 }
 
+function badRequest(error: string) {
+  return NextResponse.json({ error, code: 'VALIDATION_ERROR' }, { status: 400 });
+}
+
 export async function POST(request: NextRequest) {
   try {
     const limited = await rateLimit(RATE_LIMITS.formSubmit, rateLimitKey(request.headers));
@@ -104,29 +131,36 @@ export async function POST(request: NextRequest) {
 
     const form = await request.formData();
     const raw = form.get('data');
-    if (typeof raw !== 'string') {
-      return NextResponse.json({ error: 'Missing form data', code: 'VALIDATION_ERROR' }, { status: 400 });
-    }
-    const validated = Schema.parse(JSON.parse(raw));
+    if (typeof raw !== 'string') return badRequest('Missing form data');
+    const { whyHome, consentTrue, consentPublish, consentRemoval, consentContact, ...validated } = Schema.parse(JSON.parse(raw));
 
-    const photo = form.get('photo');
-    let photoUrl: string | undefined;
-    if (photo instanceof File && photo.size > 0) {
-      if (!PHOTO_TYPES.includes(photo.type)) {
-        return NextResponse.json({ error: 'Please upload a JPG, PNG or WebP photo', code: 'VALIDATION_ERROR' }, { status: 400 });
-      }
-      if (photo.size > MAX_PHOTO_BYTES) {
-        return NextResponse.json({ error: 'That photo is too large, please pick a smaller one', code: 'VALIDATION_ERROR' }, { status: 400 });
-      }
-      photoUrl = await uploadPhoto(photo);
+    const photos = form.getAll('photos').filter((p): p is File => p instanceof File && p.size > 0);
+    if (photos.length > MAX_PHOTOS) return badRequest(`Please upload up to ${MAX_PHOTOS} photos`);
+    if (photos.some(p => !PHOTO_TYPES.includes(p.type))) return badRequest('Please upload JPG, PNG or WebP photos');
+    if (photos.some(p => p.size > MAX_PHOTO_BYTES) || photos.reduce((n, p) => n + p.size, 0) > MAX_TOTAL_PHOTO_BYTES) {
+      return badRequest('Those photos are too large, please pick smaller ones or fewer of them');
     }
 
-    await connectDB();
+    const photoUrls: string[] = [];
     let submission;
     try {
-      submission = await HomecomingStory.create({ ...validated, photoUrl });
+      for (const photo of photos) photoUrls.push(await uploadPhoto(photo));
+      await connectDB();
+      submission = await HomecomingStory.create({
+        ...validated,
+        stage: 'Returned',
+        story: whyHome,
+        photoUrl: photoUrls[0],
+        photoUrls: photoUrls.length ? photoUrls : undefined,
+        // Every founding contributor agrees to publication once they approve the final version.
+        contentConsent: true,
+        consentedAt: new Date(),
+        // A handle is only shown beside a story credited with the full name;
+        // next to a first name or "Anonymous" it would say who they are.
+        wantsTag: validated.creditAs === 'Full name' && !!validated.instagram,
+      });
     } catch (error) {
-      await deleteCloudinaryAssets([photoUrl]);
+      await deleteCloudinaryAssets(photoUrls);
       throw error;
     }
 
@@ -134,16 +168,20 @@ export async function POST(request: NextRequest) {
       source: 'feedback',
       submissionId: String(submission._id),
       name: validated.name,
+      email: validated.email,
     });
 
-    return NextResponse.json({ success: true, id: submission._id }, { status: 201 });
+    // Their place in the founding 100, counted at the moment they joined.
+    const contributorNo = await HomecomingStory.countDocuments({
+      ...FOUNDING_FILTER,
+      createdAt: { $lte: submission.createdAt },
+    });
+    revalidatePath('/ilewa');
+
+    return NextResponse.json({ success: true, id: submission._id, contributorNo }, { status: 201 });
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: error.errors[0].message, code: 'VALIDATION_ERROR' }, { status: 400 });
-    }
-    if (error instanceof SyntaxError) {
-      return NextResponse.json({ error: 'Invalid form data', code: 'VALIDATION_ERROR' }, { status: 400 });
-    }
+    if (error instanceof z.ZodError) return badRequest(error.errors[0].message);
+    if (error instanceof SyntaxError) return badRequest('Invalid form data');
     console.error('Homecoming story submission error:', error);
     return NextResponse.json({ error: 'Failed to submit your story' }, { status: 500 });
   }

@@ -9,13 +9,13 @@ export const metadata: Metadata = {
 };
 
 const CONTACT_EMAIL = 'info@rinwahospitality.com';
-const UPDATED = 'November 4, 2026';
+const UPDATED = 'November 25, 2026';
 
 const SECTIONS = [
   { id: 'who-we-are', title: 'Who we are' },
   { id: 'cookie-choices', title: 'Your cookie choices' },
   { id: 'what-we-collect', title: 'What we collect' },
-  { id: 'stories', title: 'Came Home stories and photos' },
+  { id: 'stories', title: 'ILÉ WA stories and photos' },
   { id: 'cookies', title: 'Cookies we use' },
   { id: 'how-we-use', title: 'How we use it, and why we may' },
   { id: 'transfers', title: 'Where it is stored' },
@@ -106,10 +106,14 @@ export default function PrivacyPage() {
               offers.
             </li>
             <li>
-              <Strong>Came Home stories:</Strong> how you would like to be credited (full name, nickname or
-              anonymous), where you are in your move, where you moved back from or live now, the year you returned, an optional photo, your story, any social
-              media handles you choose to add, whether we may tag you, your answers about your move, and whether you
-              allow us to share your story. See <a href="#stories" className="text-teal-200 underline underline-offset-4">Came Home stories and photos</a>.
+              <Strong>ILÉ WA stories:</Strong> your name, email address, and optionally your WhatsApp number and
+              Instagram handle; how you would like to be credited (full name, first name only or anonymous); optionally
+              your age range and work; where you lived abroad, for how long, where and when you moved back, and who you
+              moved with; your answers about your move (which may include what it cost and how your income changed);
+              up to three optional photos; whether you are open to a conversation with our team, would like to hear about
+              RÌNWÁ experiences, and how you heard about ILÉ WA; and the consents you gave. Stories sent through an
+              earlier version of the form may also include a nickname, other social media handles and whether you
+              allowed us to share your story. See <a href="#stories" className="text-teal-200 underline underline-offset-4">ILÉ WA stories and photos</a>.
             </li>
             <li>
               <Strong>Guest check-in, event questionnaire and contact form:</Strong> your name and contact details
@@ -149,34 +153,36 @@ export default function PrivacyPage() {
           </p>
         </Section>
 
-        <Section id="stories" title="Came Home stories and photos">
+        <Section id="stories" title="ILÉ WA stories and photos">
           <p>
-            When you share a story, you choose whether RÌNWÁ may share it publicly. If you choose to keep it private,
-            only our team will read it, and we use it only to understand and improve how we support people moving
-            home.
+            When you share a story with ILÉ WA by RÌNWÁ, you agree that we may edit it for length and clarity and
+            publish it on Instagram, our website and related channels, <Strong>but only after you have approved the
+            final version</Strong>. Nothing is published before you see it.
           </p>
-          <p>If you allow us to share it:</p>
           <ul className="list-disc space-y-1.5 pl-5">
             <li>
-              Our team reviews every story before anything is published. Not every story is featured.
+              Our team reviews every story and may contact you about it, by email or WhatsApp, sometimes to arrange a
+              short voice or video conversation if you said you were open to one. Not every story is published.
             </li>
             <li>
-              We may feature it on our website and in RÌNWÁ content, including our social media. We credit you the way
-              you chose: your full name, your nickname, or &ldquo;Anonymous&rdquo;.
+              We credit you the way you chose: your full name, your first name only, or &ldquo;Anonymous&rdquo;. We
+              show your Instagram handle next to your story only if you chose to be credited by your full name.
             </li>
             <li>
-              What can appear publicly: your credit name, where you moved back from, the year you returned, your
-              photo, your story, and what went through your mind when you landed. Your social media handle appears
-              only if you said we may tag you, and never if you chose to stay anonymous.
+              Your email address, WhatsApp number, age range and the other contact and background details you give us
+              are never published. They are for our team only.
             </li>
             <li>
-              Your other answers (what help you wished for and what you wish you had been prepared for) are never
-              published with your name. We may quote them anonymously, for example in a summary of what people tell
-              us.
+              If you ticked the box to hear about RÌNWÁ homecoming experiences, cohorts and events, we may also email
+              you about those. You can ask us to stop at any time.
+            </li>
+            <li>
+              For stories sent through an earlier version of the form, you chose whether we could share your story;
+              if you chose to keep it private, only our team reads it.
             </li>
           </ul>
           <p>
-            <Strong>Photos.</Strong> Only upload a photo you have the right to share, and only include other people
+            <Strong>Photos.</Strong> Only upload photos you have the right to share, and only include other people
             if they are happy to appear. We resize photos in your browser before uploading them, which usually removes
             hidden information such as the location where the photo was taken.
           </p>
@@ -228,7 +234,7 @@ export default function PrivacyPage() {
               to take the steps you asked for, and because it is in our legitimate interest to run our business.
             </li>
             <li>
-              <Strong>To publish your Came Home story</Strong>, only if you have given your consent, which you can
+              <Strong>To publish your ILÉ WA story</Strong>, only if you have given your consent, which you can
               withdraw at any time.
             </li>
             <li>
@@ -268,8 +274,8 @@ export default function PrivacyPage() {
               in a form that no longer identifies you.
             </li>
             <li>
-              <Strong>Published Came Home stories and photos</Strong> stay up until you ask us to remove them, or until
-              we decide to take them down. Deleting a story also deletes its photo from our photo storage.
+              <Strong>Published ILÉ WA stories and photos</Strong> stay up until you ask us to remove them, or until
+              we decide to take them down. Deleting a story also deletes its photos from our photo storage.
             </li>
             <li>
               <Strong>Analytics data</Strong> is kept only for as long as it is useful for understanding how our

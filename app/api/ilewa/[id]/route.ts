@@ -1,6 +1,6 @@
 import { connectDB } from '@/lib/mongodb';
 import { deleteCloudinaryAssets } from '@/lib/cloudinary';
-import { HomecomingStory, WALL_SIZE } from '@/models/HomecomingStory';
+import { HomecomingStory, WALL_SIZE, creditName, storyPhotos } from '@/models/HomecomingStory';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/auth';
 import { revalidatePath } from 'next/cache';
@@ -19,10 +19,6 @@ const PatchSchema = z.object({
   // When the wall is full, take the longest-featured story off to make room.
   replaceOldest: z.boolean().optional(),
 });
-
-function creditName(s: { creditAs: string; name?: string }) {
-  return s.creditAs === 'Anonymous' || !s.name ? 'Anonymous' : s.name;
-}
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -102,8 +98,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     if (!result) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
-    await deleteCloudinaryAssets([result.photoUrl]);
-    if (result.featured) revalidatePath('/ilewa');
+    await deleteCloudinaryAssets(storyPhotos(result));
+    // The founding-100 counter on the page counts every story.
+    revalidatePath('/ilewa');
 
     return NextResponse.json({ success: true }, { status: 200 });
   } catch (error) {

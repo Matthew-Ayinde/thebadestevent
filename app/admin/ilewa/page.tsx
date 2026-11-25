@@ -8,6 +8,7 @@ import AdminModal from '@/components/admin/AdminModal';
 import AdminTable from '@/components/admin/AdminTable';
 import LoadingSpinner from '@/components/admin/LoadingSpinner';
 import ConfirmationDialog from '@/components/admin/ConfirmationDialog';
+import { creditName } from '@/lib/ilewa';
 
 const PAGE_SIZE = 20;
 
@@ -21,9 +22,23 @@ function Detail({ label, value }: { label: string; value?: string | number }) {
   );
 }
 
-function displayName(row: any) {
-  return row.creditAs === 'Anonymous' || !row.name ? 'Anonymous' : row.name;
+const displayName = (row: any) => creditName(row);
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Mar 2026", or just the year on stories from the first form. */
+function returned(row: any) {
+  if (!row.yearReturned) return undefined;
+  return row.monthReturned ? `${MONTHS[row.monthReturned - 1]} ${row.yearReturned}` : String(row.yearReturned);
 }
+
+function photosOf(row: any): string[] {
+  if (row.photoUrls?.length) return row.photoUrls;
+  return row.photoUrl ? [row.photoUrl] : [];
+}
+
+/** Stories from the founding (ILÉ WA) form carry an email; the first form had none. */
+const isFoundingForm = (row: any) => !!row.email;
 
 function handles(row: any) {
   return [
@@ -166,18 +181,27 @@ export default function IlewaAdminPage() {
   const columns = [
     {
       key: 'name',
-      label: 'Credited as',
+      label: 'Name',
       render: (_: any, row: any) => (
         <div className="min-w-0">
-          <p className="truncate">{displayName(row)}</p>
-          <p className="text-xs text-white/40">{row.creditAs}</p>
+          <p className="truncate">{row.name || 'Anonymous'}</p>
+          <p className="text-xs text-white/40">{row.creditAs === 'Full name' ? 'Full name' : `Shown as ${displayName(row)}`}</p>
         </div>
       ),
     },
-    { key: 'stage', label: 'Right now' },
-    { key: 'movedFrom', label: 'Moved from' },
-    { key: 'yearReturned', label: 'Returned' },
-    { key: 'photoUrl', label: 'Photo', render: (_: any, row: any) => (row.photoUrl ? 'Yes' : '—') },
+    {
+      key: 'movedFrom',
+      label: 'Journey',
+      render: (_: any, row: any) => (
+        <div className="min-w-0 text-sm">
+          <p className="truncate">{row.movedFrom}{row.movedTo ? ` → ${row.movedTo}` : ''}</p>
+          {row.stage && row.stage !== 'Returned' && <p className="text-xs text-white/40">{row.stage}</p>}
+        </div>
+      ),
+    },
+    { key: 'yearReturned', label: 'Moved back', render: (_: any, row: any) => returned(row) ?? '—' },
+    { key: 'conversation', label: 'Call?', render: (_: any, row: any) => row.conversation ?? '—' },
+    { key: 'photoUrl', label: 'Photos', render: (_: any, row: any) => photosOf(row).length || '—' },
     { key: 'featured', label: 'Status', render: (_: any, row: any) => <FeaturedBadge row={row} /> },
     {
       key: 'createdAt',
@@ -206,10 +230,11 @@ export default function IlewaAdminPage() {
     <div className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto">
       <div className="mb-6 md:mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-serif text-2xl sm:text-4xl text-white/90">Came Home Stories</h1>
+          <h1 className="font-serif text-2xl sm:text-4xl text-white/90">ILÉ WA Stories</h1>
           <p className="text-white/50 mt-1 md:mt-2 text-sm md:text-base">
             Stories shared on <a href="/ilewa" target="_blank" className="text-teal-200 hover:underline">/ilewa</a>.
-            Star a story to feature it on the wall (only stories shared with consent).
+            Star a story to feature it on the wall (only stories shared with consent). Contributors approve their
+            entry before it is published anywhere.
           </p>
         </div>
         <div
@@ -237,7 +262,7 @@ export default function IlewaAdminPage() {
                 <div className="flex justify-between items-start gap-3">
                   <div className="flex-1 min-w-0">
                     <p className="text-white/90 font-medium truncate">{displayName(row)}</p>
-                    <p className="text-white/55 text-xs mt-1 truncate">{[row.stage, row.movedFrom, row.yearReturned].filter(Boolean).join(' · ')}</p>
+                    <p className="text-white/55 text-xs mt-1 truncate">{[row.movedFrom, row.movedTo, returned(row)].filter(Boolean).join(' · ')}</p>
                     <div className="mt-2"><FeaturedBadge row={row} /></div>
                   </div>
                   <div className="flex gap-1 flex-shrink-0">
@@ -281,21 +306,29 @@ export default function IlewaAdminPage() {
       <AdminModal isOpen={!!selected} onClose={() => setSelected(null)} title="Homecoming Story" size="lg">
         {selected && (
           <div className="space-y-4">
-            {selected.photoUrl && (
-              <a href={selected.photoUrl} target="_blank" rel="noopener noreferrer" className="group relative block overflow-hidden rounded-2xl border border-white/10">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={selected.photoUrl} alt="" className="max-h-80 w-full object-cover" />
-                <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white/80 opacity-0 transition group-hover:opacity-100">
-                  <ExternalLink size={12} /> Full size
-                </span>
-              </a>
+            {photosOf(selected).length > 0 && (
+              <div className={`grid gap-3 ${photosOf(selected).length > 1 ? 'grid-cols-2 sm:grid-cols-3' : ''}`}>
+                {photosOf(selected).map((url: string) => (
+                  <a key={url} href={url} target="_blank" rel="noopener noreferrer" className="group relative block overflow-hidden rounded-2xl border border-white/10">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url} alt="" className={`w-full object-cover ${photosOf(selected).length > 1 ? 'h-44' : 'max-h-80'}`} />
+                    <span className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-xs text-white/80 opacity-0 transition group-hover:opacity-100">
+                      <ExternalLink size={12} /> Full size
+                    </span>
+                  </a>
+                ))}
+              </div>
             )}
 
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/8 bg-white/[0.02] p-4">
               <div>
-                <p className="text-sm text-white/85">{selected.contentConsent ? 'Consented to sharing' : 'Asked to keep it private'}</p>
+                <p className="text-sm text-white/85">
+                  {isFoundingForm(selected)
+                    ? 'Agreed to publication once they approve the final version'
+                    : selected.contentConsent ? 'Consented to sharing' : 'Asked to keep it private'}
+                </p>
                 <p className="text-xs text-white/40 mt-0.5">
-                  {selected.contentConsent ? (selected.wantsTag ? 'Happy to be tagged' : 'Do not tag') : 'Cannot be featured'}
+                  {selected.contentConsent ? (selected.wantsTag ? 'Instagram handle may be shown' : 'Do not tag') : 'Cannot be featured'}
                   {selected.contentConsent && selected.stage === 'Incoming' && ' · Stays off the wall until they have moved back'}
                 </p>
               </div>
@@ -313,15 +346,49 @@ export default function IlewaAdminPage() {
             </div>
 
             <div className="rounded-2xl border border-white/8 bg-white/[0.02] p-4 space-y-4">
+              <Detail label="Name" value={selected.name} />
               <Detail label="Credited as" value={`${displayName(selected)} (${selected.creditAs})`} />
-              <Detail label="Right now" value={selected.stage} />
-              <Detail label={selected.stage === 'Incoming' ? 'Living in' : 'Moved back from'} value={selected.movedFrom} />
-              <Detail label="Year returned" value={selected.yearReturned} />
+              {selected.email && (
+                <div>
+                  <p className="text-xs uppercase text-white/40 tracking-widest mb-1">Email</p>
+                  <a href={`mailto:${selected.email}?subject=Your ILÉ WA story`} className="text-teal-200 text-sm hover:underline [overflow-wrap:anywhere]">{selected.email}</a>
+                </div>
+              )}
+              {selected.whatsapp && (
+                <div>
+                  <p className="text-xs uppercase text-white/40 tracking-widest mb-1">WhatsApp</p>
+                  <a href={`https://wa.me/${selected.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="text-teal-200 text-sm hover:underline">{selected.whatsapp}</a>
+                </div>
+              )}
               <Detail label="Social handles" value={handles(selected)} />
+              <Detail label="Age range" value={selected.ageRange} />
+              <Detail label="Work now" value={selected.work} />
+              <Detail label="Open to a conversation" value={selected.conversation} />
+              <Detail label="Wants RÌNWÁ updates" value={selected.wantsUpdates === undefined ? undefined : selected.wantsUpdates ? 'Yes' : 'No'} />
+              <Detail label="Heard about ILÉ WA from" value={selected.heardFrom} />
             </div>
 
             <div className="rounded-2xl border border-white/8 bg-white/[0.02] p-4 space-y-4">
-              <Detail label="Their story" value={selected.story} />
+              {selected.stage && selected.stage !== 'Returned' && <Detail label="Right now" value={selected.stage} />}
+              <Detail label={selected.stage === 'Incoming' ? 'Living in' : 'Lived before moving back'} value={selected.movedFrom} />
+              <Detail label="Years abroad" value={selected.yearsAbroad} />
+              <Detail label="Moved back to" value={selected.movedTo} />
+              <Detail label="Moved back" value={returned(selected)} />
+              <Detail label="Moved with" value={selected.movedWith} />
+              <Detail label="Planned?" value={selected.planned} />
+            </div>
+
+            <div className="rounded-2xl border border-white/8 bg-white/[0.02] p-4 space-y-4">
+              <Detail label={isFoundingForm(selected) ? 'What made them decide to come home' : 'Their story'} value={selected.story} />
+              <Detail label="What the planning involved" value={selected.planning} />
+              <Detail label="What surprised them in the first three months" value={selected.surprised} />
+              <Detail label="What it really cost" value={selected.cost} />
+              <Detail label="Hardest cultural adjustment" value={selected.hardestAdjustment} />
+              <Detail label="An ordinary day now" value={selected.ordinaryDay} />
+              <Detail label="What they miss" value={selected.miss} />
+              <Detail label="What made them stay" value={selected.whyStayed} />
+              <Detail label="What they wish someone had told them" value={selected.wishToldBefore} />
+              <Detail label="Advice for someone still deciding" value={selected.advice} />
               <Detail label="Wished they'd had help with" value={selected.wishedHelpWith} />
               <Detail label="Wish someone had prepared them for" value={selected.wishPrepared} />
               <Detail label="When they landed" value={selected.landingThoughts} />
@@ -347,7 +414,7 @@ export default function IlewaAdminPage() {
       <ConfirmationDialog
         isOpen={!!deleteId}
         title="Delete Story"
-        message="Are you sure you want to delete this story and its photo? This cannot be undone."
+        message="Are you sure you want to delete this story and its photos? This cannot be undone."
         onConfirm={handleDelete}
         onCancel={() => setDeleteId(null)}
         isLoading={isDeleting}

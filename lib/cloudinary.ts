@@ -64,7 +64,8 @@ export async function deleteCloudinaryAssets(urls: (string | undefined | null)[]
       const publicId = extractPublicId(url);
       if (!publicId) return;
       try {
-        await cloudinary.uploader.destroy(publicId, { resource_type: detectResourceType(url) });
+        // invalidate also purges CDN copies, so a removed photo stops loading right away.
+        await cloudinary.uploader.destroy(publicId, { resource_type: detectResourceType(url), invalidate: true });
       } catch (err) {
         console.error(`Cloudinary delete failed for ${publicId}:`, err);
       }
