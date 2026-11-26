@@ -50,7 +50,7 @@ export default function ExperienceHub() {
           accent={TEAL}
           reduced={reduced}
           Backdrop={NightBackdrop}
-          eyebrow="Guest Experience"
+          eyebrow="Guest Survey"
           title={["My Guest", "Experience"]}
           body="Tell us how tonight felt, not just how it ran. Rate the moments that matter in under two minutes, honestly ;)"
           cta="Rate Tonight"
