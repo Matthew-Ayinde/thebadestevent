@@ -1,12 +1,12 @@
 import { notFound } from 'next/navigation';
 import { ArrowUpRight, CalendarDays, MapPin, Shirt } from 'lucide-react';
 import {
-  eventHours,
   eventStampDate,
   eventStatus,
   formatEventDate,
   formatEventTime,
   formatEventWhen,
+  recapMetrics,
   type EventSiteView,
 } from '@/lib/event-site';
 import { getAttendance, getEventSite, getMoreFromBrand, pageUrl } from '@/lib/event-site-server';
@@ -14,6 +14,7 @@ import { AccentRule, ContactLine, EventWordmark, InstagramLink, VenueAddress, Ve
 import { EventStatusChip, PastEvents, UpcomingEvents } from '@/components/event-site/EventLists';
 import { AddToCalendar } from '@/components/event-site/AddToCalendar';
 import { RsvpForm } from '@/components/event-site/RsvpForm';
+import { RecapHighlights } from '@/components/event-site/RecapHighlights';
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -168,11 +169,7 @@ function EventConcluded({
   attendance: Awaited<ReturnType<typeof getAttendance>>;
   now: Date;
 }) {
-  const stats = [
-    attendance && attendance.attended > 0 && { value: attendance.attended.toLocaleString('en-US'), label: 'Guests welcomed' },
-    attendance && attendance.registered > 0 && { value: attendance.registered.toLocaleString('en-US'), label: 'RSVPs received' },
-    { value: String(eventHours(event)), label: 'Hours of celebration' },
-  ].filter(Boolean) as { value: string; label: string }[];
+  const { rating, metrics } = recapMetrics(event, attendance);
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col px-4 py-12 sm:py-16">
@@ -205,7 +202,8 @@ function EventConcluded({
         className="relative mt-10 overflow-hidden rounded-3xl border border-(--hm-line) bg-(--hm-navy)/70 shadow-[0_30px_80px_rgba(2,6,20,0.35)]"
       >
         <div className="px-6 pb-6 pt-7 sm:px-8">
-          <p className="text-[0.68rem] uppercase tracking-[0.32em] text-(--hm-accent)">{event.brandName}</p>
+          {/* pr-24 on both lines keeps them clear of the rotated stamp on narrow screens. */}
+          <p className="pr-24 text-[0.68rem] uppercase tracking-[0.32em] text-(--hm-accent)">{event.brandName}</p>
           <h2 id="recap-heading" className="mt-2 pr-24 font-serif text-2xl text-(--hm-cream)">{event.headline}</h2>
           <dl className="mt-5 space-y-3 text-sm text-(--hm-mist)">
             <div className="flex items-center gap-3">
@@ -235,24 +233,14 @@ function EventConcluded({
           <span className="text-[0.55rem] uppercase tracking-[0.24em]">Concluded</span>
         </div>
 
-        <dl
-          className="grid border-t border-dashed border-(--hm-line)"
-          style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}
-        >
-          {stats.map((s, i) => (
-            <div key={s.label} className={`px-3 py-5 text-center ${i > 0 ? 'border-l border-(--hm-line)' : ''}`}>
-              <dt className="text-[0.62rem] uppercase leading-snug tracking-[0.18em] text-(--hm-dim)">{s.label}</dt>
-              <dd className="mt-1.5 font-serif text-2xl text-(--hm-cream)">{s.value}</dd>
-            </div>
-          ))}
-        </dl>
+        <RecapHighlights rating={rating} metrics={metrics} />
       </article>
 
-      {event.rsvpMode === 'builtin' && (
+      {/* {event.rsvpMode === 'builtin' && (
         <p className="mt-4 text-center text-xs text-(--hm-dim)">
           RSVPs have closed. Guest passes remain viewable as a keepsake.
         </p>
-      )}
+      )} */}
 
       <UpcomingEvents host={event} events={more.upcoming} now={now} className="mt-16" />
 

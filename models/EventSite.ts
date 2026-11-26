@@ -1,5 +1,5 @@
 import mongoose, { Schema, Document, type Model, type Types } from 'mongoose';
-import { BACKDROPS, HEADING_FONTS, RSVP_MODES, type Backdrop, type HeadingFont, type RsvpMode } from '@/lib/event-site';
+import { BACKDROPS, HEADING_FONTS, RATING_MAX, RSVP_MODES, type Backdrop, type HeadingFont, type RecapStats, type RsvpMode } from '@/lib/event-site';
 
 /** An admin-managed event page, served publicly at /{slug}. */
 export interface IEventSite extends Document {
@@ -33,6 +33,7 @@ export interface IEventSite extends Document {
   remindersEnabled: boolean;
   codePrefix: string;
   scannerPasscodeHash: string | null;
+  recapStats: RecapStats;
   theme: {
     background: string;
     surface: string;
@@ -57,6 +58,20 @@ const ThemeSchema = new Schema(
     muted: { type: String, default: '#b3c0e0' },
     headingFont: { type: String, enum: Object.keys(HEADING_FONTS), default: 'cormorant' },
     backdrop: { type: String, enum: Object.keys(BACKDROPS), default: 'glow' },
+  },
+  { _id: false }
+);
+
+// Recap highlights; null = not shown. See RecapStats in lib/event-site.ts.
+const RecapStatsSchema = new Schema(
+  {
+    guestRating: { type: Number, default: null, min: 0, max: RATING_MAX },
+    guests: { type: Number, default: null, min: 0 },
+    guestsPlus: { type: Boolean, default: false },
+    reelViews: { type: Number, default: null, min: 0 },
+    reelViewsPlus: { type: Boolean, default: false },
+    creators: { type: Number, default: null, min: 0 },
+    staffTrained: { type: Number, default: null, min: 0 },
   },
   { _id: false }
 );
@@ -95,6 +110,7 @@ const EventSiteSchema = new Schema<IEventSite>(
     codePrefix: { type: String, default: 'EV', uppercase: true, trim: true },
     // bcrypt hash of the door-staff passcode; never sent to the browser.
     scannerPasscodeHash: { type: String, default: null, select: false },
+    recapStats: { type: RecapStatsSchema, default: () => ({}) },
     theme: { type: ThemeSchema, default: () => ({}) },
   },
   { timestamps: true }

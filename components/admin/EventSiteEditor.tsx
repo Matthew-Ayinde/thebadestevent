@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
 import { AlertTriangle, ArrowLeft, BellRing, CalendarDays, ExternalLink, Instagram, Loader2, MapPin, ScanLine } from 'lucide-react';
+import { RecapHighlights } from '@/components/event-site/RecapHighlights';
 import AdminInput from '@/components/admin/AdminInput';
 import ImageUploader from '@/components/admin/ImageUploader';
 import LoadingSpinner from '@/components/admin/LoadingSpinner';
@@ -14,6 +15,7 @@ import {
   DEFAULT_THEME,
   HEADING_FONTS,
   HEX_RE,
+  RATING_MAX,
   THEME_PRESETS,
   TIMEZONES,
   contrastRatio,
@@ -21,6 +23,7 @@ import {
   formatEventWhen,
   instagramUrl,
   parseInstagramHandle,
+  recapMetrics,
   reminderIsDue,
   slugProblem,
   slugify,
@@ -28,12 +31,39 @@ import {
   zonedLocalToDate,
   type EventSiteView,
   type EventTheme,
+  type RecapStats,
   type ReminderKind,
   type RsvpMode,
 } from '@/lib/event-site';
 
 type ReminderStatus = { kind: ReminderKind; label: string; sendAt: string; sent: number; failed: number };
 type Loaded = EventSiteView & { registered?: number; reminders?: ReminderStatus[] };
+
+// Number inputs are edited as text ('' = not shown); the API parses and validates them.
+type RecapForm = { [K in keyof RecapStats]: RecapStats[K] extends boolean ? boolean : string };
+
+const EMPTY_RECAP: RecapForm = {
+  guestRating: '',
+  guests: '',
+  guestsPlus: false,
+  reelViews: '',
+  reelViewsPlus: false,
+  creators: '',
+  staffTrained: '',
+};
+
+function toRecapForm(r: RecapStats): RecapForm {
+  const str = (n: number | null) => (n === null ? '' : String(n));
+  return {
+    guestRating: str(r.guestRating),
+    guests: str(r.guests),
+    guestsPlus: r.guestsPlus,
+    reelViews: str(r.reelViews),
+    reelViewsPlus: r.reelViewsPlus,
+    creators: str(r.creators),
+    staffTrained: str(r.staffTrained),
+  };
+}
 
 type Form = {
   slug: string;
@@ -66,6 +96,7 @@ type Form = {
   codePrefix: string;
   scannerPasscode: string;
   clearScannerPasscode: boolean;
+  recapStats: RecapForm;
   theme: EventTheme;
 };
 
@@ -100,6 +131,7 @@ const EMPTY: Form = {
   codePrefix: 'EV',
   scannerPasscode: '',
   clearScannerPasscode: false,
+  recapStats: EMPTY_RECAP,
   theme: DEFAULT_THEME,
 };
 
@@ -134,6 +166,7 @@ function toForm(e: EventSiteView): Form {
     rsvpUrl: e.rsvpUrl,
     remindersEnabled: e.remindersEnabled,
     codePrefix: e.codePrefix,
+    recapStats: toRecapForm(e.recapStats),
     theme: e.theme,
   };
 }
@@ -156,11 +189,14 @@ function duplicateOf(e: EventSiteView): Form {
     startsAt: '',
     endsAt: '',
     rsvpUrl: '',
+    recapStats: EMPTY_RECAP,
   };
 }
 
 const fieldClass =
   'w-full border border-white/10 rounded-lg bg-[#041114]/60 px-4 py-2 text-white/90 placeholder-white/30 transition duration-300 focus:border-teal-300/50 focus:bg-[#07171a] focus:outline-none';
+// Swap (not append) the border colours: appending a second border colour loses to the base one.
+const invalidFieldClass = fieldClass.replace('border-white/10', 'border-red-400/60').replace('focus:border-teal-300/50', 'focus:border-red-400/80');
 const labelClass = 'block text-xs uppercase tracking-[0.26em] text-white/50 font-medium mb-2';
 const hintClass = 'mt-1 text-xs text-white/35';
 
@@ -203,7 +239,7 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
           value={value}
           onChange={(e) => onChange(e.target.value.trim())}
           maxLength={7}
-          className={`${fieldClass} font-mono ${valid ? '' : 'border-red-400/50'}`}
+          className={`${valid ? fieldClass : invalidFieldClass} font-mono`}
         />
       </div>
     </div>
@@ -263,6 +299,110 @@ function ReminderSettings({
           })}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** '' → null; anything unparseable also → null so the preview simply hides it (the API reports the error). */
+function parseFigure(v: string, max: number) {
+  const n = Number(v.trim().replace(/,/g, ''));
+  return v.trim() === '' || !Number.isFinite(n) || n < 0 || n > max ? null : n;
+}
+
+function FigureField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+  plus,
+  onPlusChange,
+  hint,
+  step = 1,
+  max,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  plus?: boolean;
+  onPlusChange?: (v: boolean) => void;
+  hint?: string;
+  step?: number;
+  max: number;
+}) {
+  const invalid = value.trim() !== '' && parseFigure(value, max) === null;
+  return (
+    <div>
+      <label htmlFor={id} className={labelClass}>{label}</label>
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          type="number"
+          inputMode={step < 1 ? 'decimal' : 'numeric'}
+          min={0}
+          max={max}
+          step={step}
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onChange(e.target.value)}
+          className={invalid ? invalidFieldClass : fieldClass}
+        />
+        {onPlusChange && (
+          <label
+            title="Show as an approximate figure, e.g. 100+"
+            className={`relative flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-sm transition ${plus ? 'border-teal-300/60 bg-teal-300/10 text-teal-200' : 'border-white/10 text-white/50 hover:border-white/25'}`}
+          >
+            <input type="checkbox" checked={plus} onChange={(e) => onPlusChange(e.target.checked)} className="sr-only" />
+            <span aria-hidden className="font-mono">+</span>
+            <span className="sr-only">Show {label.toLowerCase()} with a plus sign</span>
+          </label>
+        )}
+      </div>
+      {invalid ? <p className="mt-1 text-xs text-red-400">Enter a number from 0 to {max.toLocaleString('en-US')}.</p> : hint && <p className={hintClass}>{hint}</p>}
+    </div>
+  );
+}
+
+function RecapPreview({ form, registered }: { form: Form; registered?: number }) {
+  const themeOk = Object.values(form.theme).every((v) => typeof v !== 'string' || !v.startsWith('#') || HEX_RE.test(v));
+  const r = form.recapStats;
+  let startsAt = new Date(0).toISOString();
+  let endsAt = new Date(4 * 3_600_000).toISOString();
+  try {
+    if (form.startsAt && form.endsAt) {
+      startsAt = zonedLocalToDate(form.startsAt, form.timezone).toISOString();
+      endsAt = zonedLocalToDate(form.endsAt, form.timezone).toISOString();
+    }
+  } catch {
+    // keep the 4-hour placeholder
+  }
+  const { rating, metrics } = recapMetrics(
+    {
+      startsAt,
+      endsAt,
+      recapStats: {
+        guestRating: parseFigure(r.guestRating, RATING_MAX),
+        guests: parseFigure(r.guests, 1e9),
+        guestsPlus: r.guestsPlus,
+        reelViews: parseFigure(r.reelViews, 1e9),
+        reelViewsPlus: r.reelViewsPlus,
+        creators: parseFigure(r.creators, 1e5),
+        staffTrained: parseFigure(r.staffTrained, 1e5),
+      },
+    },
+    registered ? { registered, attended: 0 } : null
+  );
+  return (
+    <div className="overflow-hidden rounded-xl border border-white/10">
+      <p className="bg-black/40 px-4 py-2 text-[0.65rem] uppercase tracking-[0.2em] text-white/40">Recap card preview</p>
+      <div className={`event-site min-h-0! p-4 ${eventFontVariables}`} data-backdrop="solid" style={themeStyle(themeOk ? form.theme : DEFAULT_THEME)}>
+        <div className="mx-auto max-w-md overflow-hidden rounded-2xl border border-(--hm-line) bg-(--hm-navy)/70">
+          <p className="px-5 pb-4 pt-5 font-serif text-lg text-(--hm-cream)">{form.headline || form.title || 'Event headline'}</p>
+          <RecapHighlights rating={rating} metrics={metrics} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -360,6 +500,8 @@ export default function EventSiteEditor({ id, fromId }: { id: string | 'new'; fr
   if (!form) return <div className="p-8"><LoadingSpinner /></div>;
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => (f ? { ...f, [key]: value } : f));
+  const setRecap = <K extends keyof RecapForm>(key: K, value: RecapForm[K]) =>
+    setForm((f) => (f ? { ...f, recapStats: { ...f.recapStats, [key]: value } } : f));
   const setTheme = <K extends keyof EventTheme>(key: K, value: EventTheme[K]) =>
     setForm((f) => (f ? { ...f, theme: { ...f.theme, [key]: value } } : f));
 
@@ -634,6 +776,49 @@ export default function EventSiteEditor({ id, fromId }: { id: string | 'new'; fr
               <AdminInput label="Enquiries contact name" name="contactName" value={form.contactName} maxLength={80} onChange={(e) => set('contactName', e.target.value)} />
               <AdminInput label="Enquiries email" name="contactEmail" type="email" value={form.contactEmail} maxLength={200} onChange={(e) => set('contactEmail', e.target.value)} />
             </div>
+          </Section>
+
+          <Section
+            title="Recap highlights"
+            hint="Shown on the page once the event ends. All optional — leave a figure blank to hide it."
+          >
+            <FigureField
+              id="recap-rating"
+              label={`Guest rating (out of ${RATING_MAX})`}
+              value={form.recapStats.guestRating}
+              onChange={(v) => setRecap('guestRating', v)}
+              placeholder="4.5"
+              step={0.1}
+              max={RATING_MAX}
+              hint="Featured with stars. One decimal place, e.g. 4.5."
+            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FigureField
+                id="recap-guests"
+                label="Guests"
+                value={form.recapStats.guests}
+                onChange={(v) => setRecap('guests', v)}
+                placeholder="100"
+                plus={form.recapStats.guestsPlus}
+                onPlusChange={(v) => setRecap('guestsPlus', v)}
+                max={1e9}
+                hint={form.rsvpMode === 'builtin' ? 'Blank uses door check-ins, or RSVPs if nobody was scanned.' : undefined}
+              />
+              <FigureField
+                id="recap-reel-views"
+                label="Pre-event reel views"
+                value={form.recapStats.reelViews}
+                onChange={(v) => setRecap('reelViews', v)}
+                placeholder="19000"
+                plus={form.recapStats.reelViewsPlus}
+                onPlusChange={(v) => setRecap('reelViewsPlus', v)}
+                max={1e9}
+                hint="Large figures are shortened: 19000 shows as 19K."
+              />
+              <FigureField id="recap-creators" label="Creators" value={form.recapStats.creators} onChange={(v) => setRecap('creators', v)} placeholder="3" max={1e5} />
+              <FigureField id="recap-staff" label="Staff trained" value={form.recapStats.staffTrained} onChange={(v) => setRecap('staffTrained', v)} placeholder="10" max={1e5} />
+            </div>
+            <RecapPreview form={form} registered={loaded?.registered} />
           </Section>
 
           <Section title="Theme" hint="Pick a starting palette, then fine-tune. Other shades are derived automatically.">

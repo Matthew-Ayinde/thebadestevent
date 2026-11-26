@@ -13,6 +13,7 @@ import { EventSite, type IEventSite } from '@/models/EventSite';
 import { EventGuest } from '@/models/EventGuest';
 import {
   DEFAULT_THEME,
+  EMPTY_RECAP_STATS,
   LEGACY_QR_PREFIXES,
   QR_PREFIX,
   SLUG_RE,
@@ -27,6 +28,7 @@ import {
   qrPayload,
   themeTokens,
   type EventSiteView,
+  type RecapStats,
   type ReminderKind,
 } from '@/lib/event-site';
 import { escapeHtml } from '@/lib/email';
@@ -69,6 +71,7 @@ export function toEventView(doc: EventDoc, scannerEnabled = false): EventSiteVie
     remindersEnabled: doc.remindersEnabled ?? true,
     codePrefix: doc.codePrefix || 'EV',
     scannerEnabled: scannerEnabled || Boolean(doc.scannerPasscodeHash),
+    recapStats: recapStatsView(doc.recapStats),
     theme: {
       background: theme.background,
       surface: theme.surface,
@@ -79,6 +82,21 @@ export function toEventView(doc: EventDoc, scannerEnabled = false): EventSiteVie
       headingFont: theme.headingFont,
       backdrop: theme.backdrop,
     },
+  };
+}
+
+/** Normalises stored highlights: older documents have none, and only finite numbers count. */
+function recapStatsView(stored: Partial<RecapStats> | undefined): RecapStats {
+  const s = { ...EMPTY_RECAP_STATS, ...(stored ?? {}) };
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return {
+    guestRating: num(s.guestRating),
+    guests: num(s.guests),
+    guestsPlus: Boolean(s.guestsPlus),
+    reelViews: num(s.reelViews),
+    reelViewsPlus: Boolean(s.reelViewsPlus),
+    creators: num(s.creators),
+    staffTrained: num(s.staffTrained),
   };
 }
 

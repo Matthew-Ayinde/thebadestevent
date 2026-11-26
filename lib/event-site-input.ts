@@ -3,6 +3,7 @@ import {
   BACKDROPS,
   HEADING_FONTS,
   HEX_RE,
+  RATING_MAX,
   RSVP_MODES,
   isValidTimezone,
   parseInstagramHandle,
@@ -19,6 +20,25 @@ const link = (label: string) =>
     .max(1000)
     .default('')
     .refine((v) => v === '' || /^(https?:\/\/|mailto:|\/)/i.test(v), `${label} must start with https://, mailto: or /`);
+/** Optional figure from a number input: '' / null → null (hidden on the recap). */
+const optionalNumber = (label: string, { max, decimals = 0 }: { max: number; decimals?: number }) =>
+  z.preprocess(
+    (v) => (v === '' || v === null || v === undefined ? null : typeof v === 'string' ? Number(v.trim().replace(/,/g, '')) : v),
+    z
+      .number({ invalid_type_error: `${label} must be a number` })
+      .finite(`${label} must be a number`)
+      .min(0, `${label} can’t be negative`)
+      .max(max, `${label} can be at most ${max.toLocaleString('en-US')}`)
+      // Tolerance absorbs float noise (4.5 * 10 is exact, 4.7 * 10 is 47.00000000000001).
+      .refine(
+        (n) => Math.abs(n * 10 ** decimals - Math.round(n * 10 ** decimals)) < 1e-6,
+        decimals ? `${label} can have at most ${decimals} decimal place` : `${label} must be a whole number`
+      )
+      .transform((n) => Math.round(n * 10 ** decimals) / 10 ** decimals)
+      .nullable()
+  );
+const COUNT_MAX = 1_000_000_000;
+
 const color = (label: string) => z.string().trim().regex(HEX_RE, `${label} must be a hex colour like #0a1a3f`);
 
 /** The admin editor's payload. Times arrive as wall-clock values in the event's own time zone. */
@@ -83,6 +103,17 @@ export const EventSiteInput = z
     // Blank keeps the current passcode. clearScannerPasscode switches the door scanner off.
     scannerPasscode: z.string().max(100).default(''),
     clearScannerPasscode: z.boolean().default(false),
+    recapStats: z
+      .object({
+        guestRating: optionalNumber('Guest rating', { max: RATING_MAX, decimals: 1 }),
+        guests: optionalNumber('Guests', { max: COUNT_MAX }),
+        guestsPlus: z.boolean().default(false),
+        reelViews: optionalNumber('Reel views', { max: COUNT_MAX }),
+        reelViewsPlus: z.boolean().default(false),
+        creators: optionalNumber('Creators', { max: 100_000 }),
+        staffTrained: optionalNumber('Staff trained', { max: 100_000 }),
+      })
+      .default({}),
     theme: z.object({
       background: color('Background'),
       surface: color('Card colour'),

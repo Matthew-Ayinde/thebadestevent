@@ -32,6 +32,32 @@ export type EventTheme = {
   backdrop: Backdrop;
 };
 
+/**
+ * Admin-entered highlights shown on the recap once the event ends. Every field is optional:
+ * `null` hides it. `*Plus` renders the figure as "100+" (an approximate, "and more" count).
+ */
+export type RecapStats = {
+  guestRating: number | null; // 0–5, one decimal
+  guests: number | null; // blank falls back to door check-ins, then RSVPs
+  guestsPlus: boolean;
+  reelViews: number | null; // pre-event social reach
+  reelViewsPlus: boolean;
+  creators: number | null;
+  staffTrained: number | null;
+};
+
+export const EMPTY_RECAP_STATS: RecapStats = {
+  guestRating: null,
+  guests: null,
+  guestsPlus: false,
+  reelViews: null,
+  reelViewsPlus: false,
+  creators: null,
+  staffTrained: null,
+};
+
+export const RATING_MAX = 5;
+
 /** Plain, serialisable event page passed from server to UI. Never contains secrets. */
 export type EventSiteView = {
   id: string;
@@ -64,6 +90,7 @@ export type EventSiteView = {
   remindersEnabled: boolean;
   codePrefix: string;
   scannerEnabled: boolean;
+  recapStats: RecapStats;
   theme: EventTheme;
 };
 
@@ -225,6 +252,60 @@ export function eventStatus(e: Pick<When, 'startsAt' | 'endsAt'>, now: Date = ne
 
 export function eventHours(e: Pick<When, 'startsAt' | 'endsAt'>) {
   return Math.max(1, Math.round((new Date(e.endsAt).getTime() - new Date(e.startsAt).getTime()) / 3_600_000));
+}
+
+// ─── Recap highlights ────────────────────────────────────────────────────────
+
+/** 950 → "950", 12,400 → "12,400", 19,000 → "19K", 1,250,000 → "1.3M". */
+export function formatStatNumber(n: number, plus = false) {
+  const base =
+    n >= 100_000 || (n >= 10_000 && n % 1000 === 0)
+      ? new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+      : n.toLocaleString('en-US');
+  return plus ? `${base}+` : base;
+}
+
+export function formatRating(r: number) {
+  return Number.isInteger(r) ? String(r) : r.toFixed(1);
+}
+
+export type RecapMetric = { key: string; value: string; label: string };
+
+/**
+ * What the recap card shows: the rating (featured on its own) plus up to four counts. Admin figures
+ * win; a blank guest count falls back to door check-ins, then RSVPs. Event length fills in only
+ * when there would otherwise be fewer than two figures, so the card is never a lone cell.
+ */
+export function recapMetrics(
+  e: Pick<EventSiteView, 'startsAt' | 'endsAt' | 'recapStats'>,
+  attendance: { registered: number; attended: number } | null
+): { rating: number | null; metrics: RecapMetric[] } {
+  const s = { ...EMPTY_RECAP_STATS, ...e.recapStats };
+  const metrics: RecapMetric[] = [];
+  const count = (n: number | null): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+
+  if (count(s.guests)) metrics.push({ key: 'guests', value: formatStatNumber(s.guests, s.guestsPlus), label: 'Guests' });
+  else if (attendance && attendance.attended > 0) {
+    metrics.push({ key: 'guests', value: formatStatNumber(attendance.attended), label: 'Guests welcomed' });
+    // Room permitting (counts cap at four), keep the RSVP total beside the door count, as before.
+    const adminCounts = [s.reelViews, s.creators, s.staffTrained].filter(count).length;
+    if (attendance.registered > attendance.attended && adminCounts < 3)
+      metrics.push({ key: 'rsvps', value: formatStatNumber(attendance.registered), label: 'RSVPs received' });
+  } else if (attendance && attendance.registered > 0)
+    metrics.push({ key: 'guests', value: formatStatNumber(attendance.registered), label: 'RSVPs received' });
+
+  if (count(s.reelViews)) metrics.push({ key: 'reelViews', value: formatStatNumber(s.reelViews, s.reelViewsPlus), label: 'Pre-event reel views' });
+  if (count(s.creators)) metrics.push({ key: 'creators', value: formatStatNumber(s.creators), label: s.creators === 1 ? 'Creator' : 'Creators' });
+  if (count(s.staffTrained)) metrics.push({ key: 'staffTrained', value: formatStatNumber(s.staffTrained), label: 'Staff trained' });
+
+  const rating =
+    typeof s.guestRating === 'number' && Number.isFinite(s.guestRating) && s.guestRating > 0
+      ? Math.min(RATING_MAX, s.guestRating)
+      : null;
+  if (metrics.length + (rating === null ? 0 : 1) < 2) {
+    metrics.push({ key: 'hours', value: String(eventHours(e)), label: 'Hours of celebration' });
+  }
+  return { rating, metrics };
 }
 
 // ─── Venue ───────────────────────────────────────────────────────────────────
