@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 import { CREDIT_OPTIONS, creditName } from '@/lib/ilewa';
+import { HomecomingSubmission } from '@/models/HomecomingSubmission';
 
 export {
   AGE_OPTIONS,
@@ -23,8 +24,6 @@ export type StageOption = (typeof STAGE_OPTIONS)[number];
 /** How many featured stories fit on the /ilewa wall. */
 export const WALL_SIZE = 8;
 
-/** Submissions that count towards the founding 100: everyone who has actually moved back. */
-export const FOUNDING_FILTER = { stage: { $ne: 'Incoming' } };
 
 export interface IHomecomingStory extends Document {
   /** Missing on stories submitted before the question was added. */
@@ -146,6 +145,19 @@ const HomecomingStorySchema = new Schema<IHomecomingStory>(
 export const HomecomingStory =
   mongoose.models.HomecomingStory ||
   mongoose.model<IHomecomingStory>('HomecomingStory', HomecomingStorySchema);
+
+/**
+ * Spots claimed in the founding 100: every story, plus every entry from the
+ * older homecoming form. With `upTo`, only those sent in by then.
+ */
+export async function countFoundingClaims(upTo?: Date): Promise<number> {
+  const filter = upTo ? { createdAt: { $lte: upTo } } : {};
+  const [stories, submissions] = await Promise.all([
+    HomecomingStory.countDocuments(filter),
+    HomecomingSubmission.countDocuments(filter),
+  ]);
+  return stories + submissions;
+}
 
 /** Every photo on a story, old (single photo) or new (up to three). */
 export function storyPhotos(s: { photoUrl?: string; photoUrls?: string[] }): string[] {

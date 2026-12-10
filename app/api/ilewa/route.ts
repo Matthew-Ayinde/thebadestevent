@@ -5,12 +5,12 @@ import {
   AGE_OPTIONS,
   CONVERSATION_OPTIONS,
   CREDIT_OPTIONS,
-  FOUNDING_FILTER,
   HEARD_FROM_OPTIONS,
   HomecomingStory,
   MOVED_WITH_OPTIONS,
   PLANNED_OPTIONS,
   WALL_SIZE,
+  countFoundingClaims,
 } from '@/models/HomecomingStory';
 import { revalidatePath } from 'next/cache';
 import { getServerSession } from 'next-auth/next';
@@ -172,10 +172,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Their place in the founding 100, counted at the moment they joined.
-    const contributorNo = await HomecomingStory.countDocuments({
-      ...FOUNDING_FILTER,
-      createdAt: { $lte: submission.createdAt },
-    });
+    const contributorNo = await countFoundingClaims(submission.createdAt);
     revalidatePath('/ilewa');
 
     return NextResponse.json({ success: true, id: submission._id, contributorNo }, { status: 201 });

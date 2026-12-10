@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import CameHome from "@/components/rinwa/CameHome";
 import { connectDB } from "@/lib/mongodb";
 import {
-  FOUNDING_FILTER,
   HomecomingStory,
   WALL_SIZE,
+  countFoundingClaims,
   toPublicStory,
   type IHomecomingStory,
   type PublicStory,
@@ -41,7 +41,7 @@ async function loadArchive(): Promise<{ stories: PublicStory[]; claimed: number 
       HomecomingStory.find({ featured: true, contentConsent: true })
         .sort({ featuredAt: -1, updatedAt: -1 })
         .limit(WALL_SIZE),
-      HomecomingStory.countDocuments(FOUNDING_FILTER),
+      countFoundingClaims(),
     ]);
     return { stories: docs.map((d: IHomecomingStory) => toPublicStory(d)), claimed };
   } catch (error) {

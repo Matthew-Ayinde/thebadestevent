@@ -4,6 +4,7 @@ import { Settings } from '@/models/Settings';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/auth';
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { sendHomecomingEmails } from '@/lib/email';
 import { linkVisitorIdentity } from '@/lib/analytics/identify';
@@ -83,6 +84,8 @@ export async function POST(request: NextRequest) {
 
     await connectDB();
     const submission = await HomecomingSubmission.create(validated);
+    // It counts towards the founding 100 on /ilewa.
+    revalidatePath('/ilewa');
     await linkVisitorIdentity(request, {
       source: 'homecoming',
       submissionId: String(submission._id),
